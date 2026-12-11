@@ -1,9 +1,9 @@
 ---
 name: tmt-game-generator
-description: 通过对话生成完整、可游玩的 The Modding Tree (TMT) v2.7 增量放置游戏：采访定参 → 数据驱动的设计文档 → 内置引擎模板脚手架 → 生成 layers 代码 → 89 条静态规则加加载期冒烟 → 无头模拟器实测节奏 → 交付可测版本。适用场景：从零制作增量/放置/点击/声望树游戏；用户点名 The Modding Tree 或 TMT；需要开箱可玩、数值平衡、控制台零报错的成品。触发词：做增量游戏、制作放置游戏、生成点击游戏、idle game、incremental game、prestige tree、modding tree、The Modding Tree、TMT 游戏、帮我做个挂机游戏、声望树游戏、升级树游戏。不用于：给已有 TMT 游戏调数值或排错；其他框架（Profectus、ExpantaNum 系）的增量游戏。
-description_zh: 通过对话生成完整、可游玩的 The Modding Tree (TMT) v2.7 增量放置游戏：采访定参 → 数据驱动的设计文档 → 内置引擎模板脚手架 → 生成 layers 代码 → 89 条静态规则加加载期冒烟 → 无头模拟器实测节奏 → 交付可测版本。适用场景：从零制作增量/放置/点击/声望树游戏，或用户点名 The Modding Tree / TMT。不用于给已有 TMT 游戏调数值、排错，以及其他框架的增量游戏。
-description_en: Generate a complete, playable The Modding Tree (TMT) v2.7 incremental game from a short conversation: interview the player, write a data-driven design brief, scaffold from the bundled engine template, generate layer code, run 89 static checks plus a load-time harness, measure the pacing in a headless simulator, and hand off a tested build. Use for incremental, idle, clicker, prestige-tree and modding-tree games built from scratch, or when the user names The Modding Tree / TMT. Do not use to rebalance or debug an existing TMT game, or for incremental games on other frameworks (Profectus, ExpantaNum-based engines).
-version: 1.1.3
+description: 通过对话生成完整、可游玩的 The Modding Tree (TMT) v2.7 增量放置游戏：采访定参 → 数据驱动的设计文档 → 内置引擎模板脚手架 → 生成 layers 代码 → 103 条静态规则加加载期冒烟 → 无头模拟器实测节奏 → 交付可测版本。适用场景：从零制作增量/放置/点击/声望树游戏；用户点名 The Modding Tree 或 TMT；需要开箱可玩、数值平衡、控制台零报错的成品。触发词：做增量游戏、制作放置游戏、生成点击游戏、idle game、incremental game、prestige tree、modding tree、The Modding Tree、TMT 游戏、帮我做个挂机游戏、声望树游戏、升级树游戏。不用于：给已有 TMT 游戏调数值或排错；其他框架（Profectus、ExpantaNum 系）的增量游戏。
+description_zh: 通过对话生成完整、可游玩的 The Modding Tree (TMT) v2.7 增量放置游戏：采访定参 → 数据驱动的设计文档 → 内置引擎模板脚手架 → 生成 layers 代码 → 103 条静态规则加加载期冒烟 → 无头模拟器实测节奏 → 交付可测版本。适用场景：从零制作增量/放置/点击/声望树游戏，或用户点名 The Modding Tree / TMT。不用于给已有 TMT 游戏调数值、排错，以及其他框架的增量游戏。
+description_en: Generate a complete, playable The Modding Tree (TMT) v2.7 incremental game from a short conversation: interview the player, write a data-driven design brief, scaffold from the bundled engine template, generate layer code, run 103 static checks plus a load-time harness, measure the pacing in a headless simulator, and hand off a tested build. Use for incremental, idle, clicker, prestige-tree and modding-tree games built from scratch, or when the user names The Modding Tree / TMT. Do not use to rebalance or debug an existing TMT game, or for incremental games on other frameworks (Profectus, ExpantaNum-based engines).
+version: 1.2.1
 author: TMT GG
 ---
 
@@ -25,6 +25,7 @@ This skill is self-contained. Everything it needs is in this folder:
 | `references/design/13-Types.md` | Game-type judgment aid (Q4b): the four interaction models, modifiers + hard dependencies, routing |
 | `references/design/14-Measurement-and-Harness.md` | **Stage 6 as a measurement**: the load-time smoke harness, the pacing simulator, calibration doctrine, and what only a simulation can find |
 | `references/design/15-Text-Layer-and-Localisation.md` | The text layer beyond a two-way ternary: `js/lang/` convention, key namespacing, the seven integrity defects, T1–T4 tiers |
+| `references/design/16-Engine-Known-Defects.md` | **The engine-defect registry**: nine v2.7 defects found by shipping (layer-1 number printing, double auto-buys, dead buyMax, blank hotkey list, frozen end-screen popups, boot race, English chrome, simulator report crash), each with its patch status in the bundled template and the rule/auditor that guards it |
 | `assets/blueprints.json` | Machine-readable progress blueprints (from 09 §3) |
 | `assets/balance-defaults.json` | Machine-readable measured balance defaults (from 09 §4) + `corpusBaselines` (from 11) |
 | `assets/fun-quota.json` | Machine-readable fun-density quotas per blueprint (from 10 §5) |
@@ -476,23 +477,40 @@ cascades, save/export, offline, and wiring that only exists once every layer is 
   The achievements tab carries an explicit **count row** (`X / N` — a display-text reading
   `player.<id>.achievements.length / <total>`) at the top of its tabFormat: the engine renders
   no counter, and players read one (a real build's players reported the page as broken
-  without it).
+  without it). A single-panel side layer uses **array-form** `tabFormat` — object form with one
+  key renders a lone subtab button labelled with that key (N-SINGLETAB).
+- **Hotkeys**: `{ key: "p", description: "p: reset for prestige points" }`. The info tab prints
+  `hotkeys[key].description` from the RAW definition object, so `desc()` renders as a blank
+  line and a plain method renders its own source — write a literal string, or a
+  `get description()` getter when the text is bilingual. The key must appear in the text
+  (N-HOTKEYDESC reads both array- and object-form hotkeys).
 
 ### 4.4 Theme pass (P14/P17)
 - Theme = structure (already fixed in Q1/brief): themed resource names, `symbol`s (2 chars),
   one accent `color` per layer, `resetDescription`/`prestigeButtonText` in theme voice.
 - Formula-on-Shift QoL: `["display-text", function() { if (shiftDown) return "…" }]`.
 - Language scope per Q7: T2 = `window.chinesemode` ternaries; T3/T4 = the `js/lang/` text layer
-  (**references/design/15**). T2+ must override `main-display` — it hard-codes English chrome.
-  The language switch renders in the **Settings panel** (override `systemComponents.js` options-tab),
-  never a floating button (`N-LANGTOGGLE`).
+  (**references/design/15**). The bundled engine chrome already calls `L()` — upgrade cards
+  ("Currently:/Cost:"), the overlay head, the options tab, the info tab, the end screen and
+  `main-display`/`resource-display` — so a T2 game only has to call `L()` in its own layer text;
+  microtab buttons take a `tabLabel()` and tree nodes a `tooltipLocked()`. A game that overrides
+  those components again must keep the `L()` calls (N-LANGCHROME checks the reachable chrome).
+  The language switch renders in the **Settings panel** (override `systemComponents.js`
+  options-tab), never a floating button (`N-LANGTOGGLE`).
 - Numbers: EVERYTHING through `new Decimal(...)` (strings like `"1e10"` for big values);
   display via `format()`/`formatWhole()`; NO native operators on currencies; no `.mod()`;
   no `resetBuyables()`; Vue2 syntax only. Full red lines: references/core/07 Part A/B.
+- **Display policy (the player's reading experience)**: amounts print in full digits with
+  thousands separators from 1e9 up — never `1.00e9`; break_eternity's layer 1 starts at 9e15
+  and the stock `commaFormat` mis-prints it, so a full-digit patch must rebuild digits from the
+  magnitude (engine-known-defects #1, `assets/harness/dom-audit.js` catches regressions).
+  Fractional multipliers use a two-decimal formatter (`formatMult`) — `formatWhole(1.1)` prints
+  "×1" and the upgrade looks dead (N-MULTROUND). No scientific-notation thresholds in prose
+  ("10,000", not "1e4") and no code expressions in text (N-TEXTSCI / D-TEXTCODE).
 
 ### 4.5 Structures no tool can see through (07 Part F)
 
-Each of these shipped as a defect in a real build, and each is invisible to all 89 rules:
+Each of these shipped as a defect in a real build, and each is invisible to all 103 rules:
 - **Never build a layer at runtime.** `addLayer(id, factory())` hides `row`, `startData` and every
   component from the checker and the harness (F11) — one build took 8 FAILs from this.
 - **One home for pacing constants** (`js/tuning.js`), read by the game *and* the simulator: a
@@ -696,14 +714,36 @@ exists so the **generator** finds these, not the player.
 5. **Console clean at the end.** Re-run Stage 5 after every fix; record each browser-only fix
    in the brief's **browser-verification section** (§12 of the template) — the pattern list
    doubles as regression notes for the next build. The full checklist and the engine traps it
-   has caught live in `references/design/14 §5`.
+   has caught live in `references/design/14 §5`. After touching display/helpers code, re-run the
+   simulator **to a full report**: a display patch that called an engine formatter the harness
+   stubs (`commaFormat`) crashed the report after a 26 h run, so the run "finished" with no
+   numbers (engine-known-defects #8).
+6. **Display audit (the text the player actually reads).** Boot, tab and console gates do not
+   read rendered text, and four display defect classes shipped past every earlier gate
+   (2026-12-12, The Riemann Theorems Tree): numbers ≥ 9e15 printed wrong ("1e20" for 1e16),
+   multiplier readouts rounded ("×1" for ×1.1), a blank info-tab hotkey list, and half the
+   Chinese UI left in English. Run the auditor on a late save: copy `assets/harness/dom-audit.js`
+   into the page after `--save-at <lateLayer>` (paste it in the console; automated runs can
+   `evaluate` the file's text) and require `findings.length === 0` — it reports scientific
+   notation, undefined/NaN amounts, function source rendered as text, text overflowing its
+   card, and an **empty content grid on the current page**. Then run
+   `assets/harness/grid-audit.js` (paste it, await the promise): it walks every layer ×
+   microtab and counts rendered boxes — the gate that catches a whole game whose upgrade/
+   buyable lists are blank because the tabFormat slots carried ids where the renderer expects
+   row numbers (The-Softcap-Tree 2026-11-22: nine layers blank, static 101 PASS / smoke 0 /
+   sim 9 h all green). Opening a tab is NOT proof its content rendered — count the boxes.
+   Repeat once per language the game ships, and check the four states: fresh, a mid-game
+   `--save-at`, the endgame save, and **endgame + Keep Going** (the end screen's popup timer and
+   time accounting only exist there). Any candidate defect must be reproduced on screen (or in a
+   failing test) before you touch the code — a "defect" read out of source without a
+   reproduction is a guess.
 
 While verifying, fill the **feel table** in brief §12 — per layer: seconds to its first press,
 clicks before its first upgrade, and whether the next action is named on screen. These are
 machine-checkable proxies for legibility, and they are **observations, not a tuning signal**
 (Stage 6 owns pacing); a row that looks bad becomes a §10 deviation row first.
 
-**Gate to Stage 7: all five green.** Per-layer micro-gates (Stage 4.2) shrink this pass; they
+**Gate to Stage 7: all six green.** Per-layer micro-gates (Stage 4.2) shrink this pass; they
 never replace it — cross-row cascades, save/export round-trips and offline behavior only exist
 once every layer is written. Hand-off to the user is for *balance feel*, not for
 discovering that the game does not boot.

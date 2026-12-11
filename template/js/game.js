@@ -390,7 +390,7 @@ function gameLoop(diff) {
 }
 
 function hardReset(resetOptions) {
-	if (!confirm("Are you sure you want to do this? You will lose all your progress!")) return
+	if (!confirm(L("确定要硬重置吗？所有进度都会丢失！", "Are you sure you want to do this? You will lose all your progress!"))) return
 	player = null
 	if(resetOptions) options = null
 	save(true);
@@ -402,7 +402,14 @@ var ticking = false
 var interval = setInterval(function() {
 	if (player===undefined||tmp===undefined) return;
 	if (ticking) return;
-	if (tmp.gameEnded&&!player.keepGoing) return;
+	if (tmp.gameEnded && !player.keepGoing) {
+		// End screen: popups still expire, and the time spent here is not banked into the
+		// first tick after Keep Going (the stock early return froze both).
+		let ended = Date.now()
+		adjustPopupTime((ended - player.time) / 1e3)
+		player.time = ended
+		return
+	}
 	ticking = true
 	let now = Date.now()
 	let diff = (now - player.time) / 1e3

@@ -1,5 +1,51 @@
 // ************ Big Feature related ************
 
+// Bilingual text hook. The template ships English-only chrome; a game that supports a second
+// language redefines L() (usually in its own helpers.js) and every engine label follows.
+// Guarded so a game's earlier definition is never overwritten.
+if (typeof L !== "function") {
+	L = function (zh, en) {
+		return (typeof player !== "undefined" && player && player.chinesemode) ? zh : en;
+	};
+}
+
+// Engine chrome helpers the templates call (see js/technical/systemComponents.js).
+function onOff(value) { return value ? L("开", "ON") : L("关", "OFF"); }
+function pointsNameLabel() { return L("洞见", modInfo.pointsName); }
+function themeLabel() { return getThemeName() === "aqua" ? L("水蓝", "aqua") : L("默认", "default"); }
+var MS_DISPLAYS_ZH = ["全部", "最近、自动、未完成", "自动、未完成", "仅未完成", "无"];
+function msDisplayLabel() {
+	let i = MS_SETTINGS.indexOf(options.msDisplay);
+	return L(MS_DISPLAYS_ZH[i], MS_DISPLAYS[i]);
+}
+
+// The info tab prints hotkeys[key].description straight off the raw definition object. Accept
+// the docs' `description` field, a `desc()` method and a `get description()` getter alike —
+// the raw value shows either nothing (desc) or the function source.
+function hotkeyDesc(k) {
+	if (!k) return "";
+	if (typeof k.description === "function") return run(k.description, k);
+	if (k.description) return k.description;
+	if (typeof k.desc === "function") return run(k.desc, k);
+	return k.desc || "";
+}
+
+// Buy-max modifier state for buyables: the live Ctrl/Shift keys plus the modifiers carried by
+// the click itself (capture phase, so it runs before the button's own click handler). Some
+// automation delivers a click with no keydown at all, so the event flags are the reliable half.
+var pressMod = { ctrl: false, shift: false };
+if (typeof document !== "undefined" && document.addEventListener) {
+	document.addEventListener("click", function (e) {
+		pressMod.ctrl = !!(e.ctrlKey || e.metaKey);
+		pressMod.shift = !!e.shiftKey;
+	}, true);
+}
+function buyMaxPressed() {
+	return pressMod.ctrl || pressMod.shift ||
+		(typeof ctrlDown !== "undefined" && ctrlDown) ||
+		(typeof shiftDown !== "undefined" && shiftDown);
+}
+
 function respecBuyables(layer) {
 	if (!layers[layer].buyables) return
 	if (!layers[layer].buyables.respec) return
@@ -55,7 +101,9 @@ function buyUpg(layer, id) {
 	let upg = tmp[layer].upgrades[id]
 	if (!player[layer].unlocked || player[layer].deactivated) return
 	if (!tmp[layer].upgrades[id].unlocked) return
-	if (player[layer].upgrades.includes(id)) return
+	// hasUpgrade() normalizes both id forms. The autobuyer passes STRING ids while a click
+	// passes numbers, so a bare includes(id) re-buys (and re-charges) a click-bought upgrade.
+	if (hasUpgrade(layer, id)) return
 	if (upg.canAfford === false) return
 	let pay = layers[layer].upgrades[id].pay
 	if (pay !== undefined)
@@ -105,6 +153,12 @@ function buyBuyable(layer, id) {
 	if (!tmp[layer].buyables[id].unlocked) return
 	if (!tmp[layer].buyables[id].canBuy) return
 
+	// The stock click handler only ever calls buy(), and nothing calls buyMaxBuyable():
+	// route a modifier click to the buyable's buyMax() so the function is reachable.
+	if (buyMaxPressed() && layers[layer].buyables[id].buyMax) {
+		buyMaxBuyable(layer, id)
+		return
+	}
 	run(layers[layer].buyables[id].buy, layers[layer].buyables[id])
 	updateBuyableTemp(layer)
 }
@@ -261,7 +315,7 @@ function updateMilestones(layer) {
 		if (!(hasMilestone(layer, id)) && layers[layer].milestones[id].done()) {
 			player[layer].milestones.push(id)
 			if (layers[layer].milestones[id].onComplete) layers[layer].milestones[id].onComplete()
-			if ((tmp[layer].milestonePopups || tmp[layer].milestonePopups === undefined) && !options.hideMilestonePopups) doPopup("milestone", tmp[layer].milestones[id].requirementDescription, "Milestone Gotten!", 3, tmp[layer].color);
+			if ((tmp[layer].milestonePopups || tmp[layer].milestonePopups === undefined) && !options.hideMilestonePopups) doPopup("milestone", tmp[layer].milestones[id].requirementDescription, L("获得里程碑！", "Milestone Gotten!"), 3, tmp[layer].color);
 			player[layer].lastMilestone = id
 		}
 	}
@@ -273,7 +327,7 @@ function updateAchievements(layer) {
 		if (isPlainObject(layers[layer].achievements[id]) && !(hasAchievement(layer, id)) && layers[layer].achievements[id].done()) {
 			player[layer].achievements.push(id)
 			if (layers[layer].achievements[id].onComplete) layers[layer].achievements[id].onComplete()
-			if (tmp[layer].achievementPopups || tmp[layer].achievementPopups === undefined) doPopup("achievement", tmp[layer].achievements[id].name, "Achievement Gotten!", 3, tmp[layer].color);
+			if (tmp[layer].achievementPopups || tmp[layer].achievementPopups === undefined) doPopup("achievement", tmp[layer].achievements[id].name, L("获得成就！", "Achievement Gotten!"), 3, tmp[layer].color);
 		}
 	}
 }

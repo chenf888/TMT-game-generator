@@ -114,3 +114,64 @@ addLayer("k", {
         14: { title: "Exit ticket", description: "Unlock a new layer.", cost: new Decimal(1e9), effect() { return new Decimal(4) }, effectDisplay() { return format(this.effect()) + "x" } },
     },
 })
+
+// ---- phase-⑫ (2026-12-12) rule fixtures -----------------------------------
+// [N-REGDEAD] a grant registry whose whitelist forgets g4 — g4 is counted as owned by
+// registry loops while nothing applies its effect (The-Softcap-Tree CAP_RAISES incident).
+var ZZ_GRANTS = {
+    g1: { test() { return hasUpgrade("zz", 11) }, mult: 2 },
+    g2: { test() { return hasUpgrade("zz", 13) }, mult: 2 },
+    g3: { test() { return hasUpgrade("zz", 14) }, mult: 2 },
+    g4: { test() { return hasMilestone("zz", 0) }, mult: 2 },
+}
+var ZZ_WHITELIST = ["g1", "g2", "g3"]
+
+addLayer("zz", {
+    name: "zeta",
+    symbol: "ZZ",
+    position: 5,
+    row: 4,
+    startData() { return { unlocked: true, points: new Decimal(0), stress: new Decimal(0) } },
+    color: "#FF9800",
+    resource: "zeta points",
+    baseResource: "prestige points",
+    baseAmount() { return player.a.points },
+    requires: new Decimal(1e6),
+    type: "normal",
+    exponent: 0.5,
+    update(diff) {
+        // [N-MINCLAMP] a hard ceiling on an accumulator
+        player.zz.stress = player.zz.stress.add(diff).min(1e6)
+    },
+    gainMult() { return new Decimal(1) },
+    gainExp() { return new Decimal(1) },
+    layerShown() { return true },
+    tabFormat: [
+        "main-display",
+        "prestige-button",
+        ["microtabs", "stuff"],
+    ],
+    microtabs: {
+        stuff: {
+            "Upgrades": { content: [["upgrades", [11, 12]]] },   // [N-TABSLOTROWS] ids where rows belong
+            "Milestones": { content: ["milestones"] },
+        },
+    },
+    upgrades: {
+        11: { title: "Opener", description: "Boosts zeta gain.", cost: new Decimal(1) },
+        12: { title: "Second", description: "Boosts zeta gain again.", cost: new Decimal(10) },
+        13: { title: "Third", description: "Boosts zeta gain.", cost: new Decimal(100) },
+        14: { title: "Fourth", description: "Boosts zeta gain.", cost: new Decimal(1e3) },
+        15: { title: "Liar", description: "Doubles zeta gain.", cost: new Decimal(1e4) },   // [N-PROMISEDEAD] promises x2, nothing reads it
+    },
+    milestones: {
+        0: {
+            requirementDescription: "10 zeta points",              // [N-MSDONE] done fires at 50
+            effectDescription: "Unlocks the registry entry.",      // no multiplier promise
+            done() { return player[this.layer].best.gte(50) },
+        },
+    },
+    achievements: {
+        0: { name: "Zero", done() { return player.zz.points.gte(1) } },   // [N-GRIDIDDOMAIN] id 0 is unreachable
+    },
+})

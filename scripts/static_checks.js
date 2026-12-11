@@ -241,6 +241,39 @@
  *     C-CONTENTSTR   (FAIL) a tab/microtab `content:` property given a bare string naming
  *                    a component — the engine iterates content as a LIST and renders the
  *                    string per character (The Braille Tree §12.4: "u", "p", "g"…).
+ *   Phase-⑫ late-game display & engine-API rules (2026-12-12, The Riemann Theorems Tree
+ *   whole-game bug hunt — every rule encodes a defect that shipped past all rules above):
+ *     D-TEXTCODE     (FAIL) a prose string literal contains raw JavaScript (player./new
+ *                    Decimal()/tmp[) — a code expression was baked into player-facing text
+ *     N-TEXTSTYLE    (WARN) method-call notation in prose (".log10", ".pow(") — reads as code
+ *     N-TEXTSCI      (WARN) scientific notation in prose ("1e4") — amounts print in full digits
+ *     N-AUTOBUYGUARD (FAIL) autoUpgrade present with no ownership guard: the autobuyer passes
+ *                    STRING ids while clicks pass numbers, so buyUpg()'s includes(id) re-buys
+ *                    and re-charges every click-bought upgrade (engine patch or canAfford guard)
+ *     N-BUYMAXDEAD   (FAIL) a buyable defines buyMax() but nothing can reach it — stock
+ *                    buyBuyable() never calls buyMaxBuyable() in v2.7
+ *     N-MULTROUND    (WARN) effectDisplay() formats a fractional multiplier with formatWhole()
+ *                    — ×1.1 prints as "×1"
+ *     N-SINGLETAB    (WARN) object-form tabFormat with exactly one key renders a lone subtab
+ *                    button labelled with that key
+ *     N-LANGCHROME   (WARN) a language mode exists but engine chrome is hard-coded English
+ *   Phase-⑫ render & wiring rules (2026-12-12, The-Softcap-Tree audit — all six were green on
+ *   every other gate while the game shipped broken):
+ *     N-TABSLOTROWS  (FAIL) ["upgrades", [ids…]] passes component ids where the renderer
+ *                    expects ROW numbers (cell id = row*10+col) — every list renders EMPTY
+ *     N-PROMISEDEAD  (WARN) an upgrade without effect() / a milestone effectDescription that
+ *                    promises ×N / double / rate and whose id no consumer ever reads
+ *     N-MSDONE       (WARN) milestone requirementDescription number != its done() threshold
+ *     N-GRIDIDDOMAIN (WARN) grid ids that can never render: id 0 (row 0/col 0) and, on an
+ *                    unpatched setRowCol, ids ending in 0 (column 10)
+ *     N-MINCLAMP     (WARN) a currency accumulator clamped with .min(<non-zero>) — a hidden
+ *                    hard ceiling, contradicting a "no hard caps" design
+ *     N-REGDEAD      (WARN) a grant-registry key missing from every consumer key array —
+ *                    counted as owned, applied by nothing (trap purchase)
+ *   (N-HOTKEYDESC now reads object-form hotkeys too, and warns when an entry has no
+ *   description at all; D-IMPLICITGLOBAL treats every engine-declared global as known.
+ *   N-UNWIRED and N-PROMISEDEAD strip unlocked() bodies before matching consumers — an
+ *   unlock chain is not an effect consumer.)
  *
  *   Type gating: the locked type's acceptance.exemptRules are skipped entirely — notably
  *   passive-prestige is exempt from D-NOUPDATE, because having no tick is that type's correct
@@ -439,6 +472,20 @@ function matchBracket(clean, mask, openIdx) {
     return -1;
 }
 
+// Strip the bodies of named methods (`unlocked(...) { ... }`) from plain text.
+// Used by the wiring rules: an upgrade whose only mention is the NEXT upgrade's
+// unlocked() chain has no effect consumer at all — buying it changes nothing.
+// The non-nested form covers the realistic shape (a one-line `return ...`); a body
+// with braces inside is left intact, which errs toward NOT reporting.
+function stripMethodBodies(text, name) {
+    return text.replace(new RegExp("\\b" + name + "\\s*\\([^)]*\\)\\s*\\{[^{}]*\\}", "g"), " ");
+}
+const unlockedFreeCache = new WeakMap(); // rec -> clean text with unlocked() bodies stripped
+function unlockedFreeText(rec) {
+    if (!unlockedFreeCache.has(rec)) unlockedFreeCache.set(rec, stripMethodBodies(rec.clean, "unlocked"));
+    return unlockedFreeCache.get(rec);
+}
+
 // All regex matches whose start sits in CODE state.
 function codeMatches(clean, mask, re) {
     const out = [];
@@ -604,6 +651,40 @@ const CONTENT_COMPONENTS = new Set(
         }
     }
 })(jsDir);
+
+// N-TABSLOTROWS — a grid component's `data` argument is a ROW LIST, not an id list.
+// The stock renderer builds each cell id as `row*10 + col` (components.js: `v-for="row in
+// (data === undefined ? tmp[layer].upgrades.rows : data)"` then `row*10+col`), so passing
+// the ids you defined — ["upgrades", [11, 12, 13]] — looks up 110…113 and renders an EMPTY
+// layer. Legal shapes: the bare string "upgrades", or row numbers ["upgrades", [1, 2]]
+// (ids 11-15 / 21-25). Found on The-Softcap-Tree 2026-11-22: all 24 slots in 9 layers were
+// id lists, every upgrades/buyables list rendered blank, and static/smoke/sim were all green.
+let tabSlotHits = 0; // module-level: the scanner recurses into subdirectories
+(function scanTabSlotRows(dir) {
+    let entries;
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return; }
+    for (const e of entries) {
+        const p = path.join(dir, e.name);
+        if (e.isDirectory()) {
+            if (e.name !== "Demo") scanTabSlotRows(p); // js/Demo is engine-shipped
+            continue;
+        }
+        if (!e.name.endsWith(".js")) continue;
+        const rec1 = loadRec(p);
+        const re1 = /\[\s*["'](upgrades|buyables|clickables|challenges|achievements)["']\s*,\s*\[([0-9][0-9,\s]*)\]\s*(?=[,\]])/g;
+        let m1;
+        while ((m1 = re1.exec(rec1.clean))) {
+            if (rec1.mask[m1.index] !== 0) continue;
+            const nums = m1[2].split(",").map((s) => Number(s.trim())).filter((n) => !isNaN(n));
+            if (!nums.length || Math.max(...nums) <= 9) continue; // row numbers are 0..rows
+            tabSlotHits++;
+            add(FAIL, "N-TABSLOTROWS", p, m1.index,
+                `content slot ["${m1[1]}", [${nums.join(", ")}]] passes COMPONENT IDS where the engine expects ROW NUMBERS — the renderer builds cell ids as row*10+col, so it looks up ${nums[0] * 10 + 1}… and renders nothing. Every ${m1[1]} list on this layer is blank while the page still loads and all other checks pass.`,
+                `Use the bare string "${m1[1]}" (engine derives rows/cols from the id set), or the row list ["${m1[1]}", [1, 2]] for ids 11-15 / 21-25. Same contract for clickables/challenges/achievements.`);
+        }
+    }
+})(jsDir);
+if (!tabSlotHits) pass("N-TABSLOTROWS", "every grid slot passes row numbers (or nothing)");
 if (!/\bVERSION\s*=\s*\{/.test(modRec.clean)) add(FAIL, "M-VER", modJsPath, null, "VERSION object missing", "Add let VERSION = { num: \"0.1\", name: \"...\" } (references/core/02).");
 else pass("M-VER", "VERSION present");
 if (!/let changelog\s*=/.test(modRec.clean)) add(FAIL, "M-LOG", modJsPath, null, "changelog missing", "Add `let changelog = ...` (references/core/02).");
@@ -690,6 +771,7 @@ for (const f of allModderCandidates) {
 // ---------------------------------------------------------------------------
 // whole-file banned patterns (every modder file)
 // ---------------------------------------------------------------------------
+let minClampHits = 0;
 for (const f of allModderCandidates) {
     const rec = loadRec(f);
     for (const m of codeMatches(rec.clean, rec.mask, /\.mod\s*\(/g))
@@ -704,7 +786,21 @@ for (const f of allModderCandidates) {
         add(WARN, "C-NATIVEOPS", f, m.index, `native operator applied to a player currency: "${m[0].replace(/\s+/g, " ").trim()}"`, "Use Decimal methods: .add/.sub/.times/.div, .gt/.gte (07 Part A 1).");
     for (const m of codeMatches(rec.clean, rec.mask, /[^a-zA-Z]goal\s*:|goalTooltip|doneTooltip/g))
         add(WARN, "B-DEPRECATED", f, m.index, `deprecated feature used: "${m[0].trim()}"`, "07 Part B: use canComplete() for challenges, dynamic tooltip() for achievements.");
+    // N-MINCLAMP — a resource accumulator clamped with .min(<non-zero>) is a HARD wall.
+    // A game that promises "no hard ceilings" (Q3 / brief §8 "none") must compress with a
+    // hyperbolic tail instead: past the start, x = start * (x/start)^0.5 (or ^0.3 when the
+    // clamped value feeds its own gain exponent). The-Softcap-Tree 2026-11-22: stress was
+    // .min(1e50) while the brief declared no hard caps — invisible to every other gate.
+    for (const m of codeMatches(rec.clean, rec.mask, /player(?:\.[A-Za-z_$][\w$]*|\[[^\]]+\])\s*\.\s*(?:points|best|total|stress|harden)\s*=[^;\n]{0,240}?\.min\s*\(\s*([^)]*?)\)/g)) {
+        const arg = (m[1] || "").trim();
+        if (/^(?:0|new\s+Decimal\s*\(\s*0\s*\))$/.test(arg)) continue; // clamping negatives is fine
+        minClampHits++;
+        add(WARN, "N-MINCLAMP", f, m.index,
+            `resource accumulator clamped with .min(${arg.slice(0, 40)}) — that is a HARD ceiling on a currency. If the design says "no hard caps" (Q3 / brief §8), this silently contradicts it and freezes every read of the value once reached.`,
+            "Replace the clamp with a hyperbolic tail applied after the add: `if (v.gte(CAP)) v = CAP.times(v.div(CAP).pow(0.5))` — growth continues, compressed. Use pow 0.3 when the value feeds its own gain exponent.");
+    }
 }
+if (!minClampHits) pass("N-MINCLAMP", "no resource accumulator is clamped with .min()");
 
 // ---------------------------------------------------------------------------
 // layer-level checks
@@ -1599,16 +1695,19 @@ function layerUpgradeSpans(rec, L, field) {
             const head = layerSeg.slice(0, relStart);
             const mKey = /(["']?[A-Za-z0-9_$-]+["']?)\s*:\s*$/.exec(head);
             const cutFrom = mKey ? head.length - mKey[0].length + mKey[0].indexOf(mKey[1]) : relStart;
-            const layerHay = layerSeg.slice(0, cutFrom) + layerSeg.slice(s.end - L.start);
+            const layerHay = stripMethodBodies(layerSeg.slice(0, cutFrom) + layerSeg.slice(s.end - L.start), "unlocked");
             if (new RegExp("(?<![\\w$])" + tok + "(?![\\w$])").test(layerHay)) continue;
-            // (2) anywhere else, but only in a recognised CONSUMPTION context
+            // (2) anywhere else, but only in a recognised CONSUMPTION context.
+            // unlocked() bodies are stripped first: an upgrade whose only mention is the
+            // NEXT upgrade's unlock chain has no effect consumer at all (2026-11-22 audit:
+            // th u23 was "wired" solely by u24's unlocked() and did nothing when bought).
             const consumer = new RegExp(
                 "(?:hasUpgrade|upgradeEffect|hasSEendlessUpgrade|hasUpgradeEffect)\\s*\\([^)]*?" + tok +
                 "|\\.upgrades\\s*\\.\\s*(?:includes|indexOf)\\s*\\(\\s*" + tok +
                 "|\\.upgrades\\s*\\[\\s*" + tok);
             let mentioned = false;
             for (const { f, rec: r } of modderRecs) {
-                const hay = f === L.file ? layerHay : r.clean;
+                const hay = f === L.file ? layerHay : unlockedFreeText(r);
                 if (consumer.test(hay)) { mentioned = true; break; }
             }
             if (!mentioned) deadUpgrades.push({ L, id, idx: s.start });
@@ -1624,6 +1723,201 @@ function layerUpgradeSpans(rec, L, field) {
     }
 }
 
+// N-PROMISEDEAD (WARN) — a component whose TEXT promises a multiplier/rate change but whose
+// id has no consumer. Covers the two shapes N-UNWIRED cannot see: (a) upgrades WITHOUT
+// effect() whose power was supposed to live in gainMult/gainExp — 7 of the 9 dead upgrades in
+// The-Softcap-Tree 2026-11-22 were this ("Force gain ×2", "Hardening rate ×2", "Valve gain ×2",
+// no reader anywhere); (b) milestones whose effectDescription promises a multiplier while no
+// hasMilestone() call consumes it (pl m1 "Force gain ×2" was dead for the whole build).
+// Consumers are matched in recognised forms (hasUpgrade/upgradeEffect/hasMilestone/includes)
+// with unlocked() bodies stripped — an unlock chain is not an effect consumer.
+{
+    const PROMISE_RE = /(?:[×xX*^]\s*\d)|(?:\b(?:double|triple|quadruple)\b)|(?:\bgain\s*[×x])|(?:\brate\s*[×x])/i;
+    const modderRecs = allModderCandidates.map((f) => ({ f, rec: loadRec(f) }));
+    const dead = [];
+    for (const L of layers) {
+        if (L.isUtility) continue;
+        const rec = fileRecs.get(L.file);
+        if (!rec) continue;
+        const layerSeg = rec.clean.slice(L.start, L.end);
+        // (a) upgrades without effect() that still promise something
+        for (const s of layerUpgradeSpans(rec, L, "upgrades")) {
+            if (/(^|[{,])\s*effect\s*\(/.test(s.text)) continue; // N-UNWIRED owns effect()-bearing ones
+            const shown = stringLiterals(rec, s.start, s.end).join(" ");
+            if (!PROMISE_RE.test(shown)) continue;
+            const id = String(s.key);
+            const tok = isNaN(Number(id)) ? "[\"']" + id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "[\"']" : "\\b" + id + "\\b";
+            const relStart = s.start - L.start;
+            const head = layerSeg.slice(0, relStart);
+            const mKey = /(["']?[A-Za-z0-9_$-]+["']?)\s*:\s*$/.exec(head);
+            const cutFrom = mKey ? head.length - mKey[0].length + mKey[0].indexOf(mKey[1]) : relStart;
+            const layerHay = stripMethodBodies(layerSeg.slice(0, cutFrom) + layerSeg.slice(s.end - L.start), "unlocked");
+            if (new RegExp("(?<![\\w$])" + tok + "(?![\\w$])").test(layerHay)) continue;
+            const consumer = new RegExp(
+                "(?:hasUpgrade|upgradeEffect|hasSEendlessUpgrade|hasUpgradeEffect)\\s*\\([^)]*?" + tok +
+                "|\\b[A-Za-z_$][\\w$]*\\s*\\(\\s*[\"']" + L.id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "[\"']\\s*,\\s*" + id + "\\s*\\)" +
+                "|\\.upgrades\\s*\\.\\s*(?:includes|indexOf)\\s*\\(\\s*" + tok +
+                "|\\.upgrades\\s*\\[\\s*" + tok);
+            let mentioned = false;
+            for (const { rec: r } of modderRecs) {
+                if (consumer.test(unlockedFreeText(r))) { mentioned = true; break; }
+            }
+            if (!mentioned) dead.push({ L, id, idx: s.start, kind: "upgrade" });
+        }
+        // (b) milestones whose effectDescription promises something nothing reads.
+        // Consumers may be hasMilestone(...) or a project helper of ANY name that takes
+        // (layer, id) — The-Riemann-Theorems-Tree wires everything through `ms("ab", 1)`,
+        // and a name whitelist produced 58 false positives there.
+        for (const s of layerUpgradeSpans(rec, L, "milestones")) {
+            const effM = /effectDescription[\s\S]{0,300}?["'`]([^"'`]*)["'`]/.exec(s.text);
+            if (!effM || !PROMISE_RE.test(effM[1])) continue;
+            const id = String(s.key);
+            const consumer = new RegExp(
+                "\\b[A-Za-z_$][\\w$]*\\s*\\(\\s*[\"']" + L.id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "[\"']\\s*,\\s*" + id + "\\s*\\)" +
+                "|player\\s*\\.\\s*" + L.id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s*\\.\\s*milestones\\s*\\.\\s*includes\\s*\\(\\s*" + id);
+            let mentioned = false;
+            for (const { rec: r } of modderRecs) {
+                if (consumer.test(unlockedFreeText(r))) { mentioned = true; break; }
+            }
+            if (!mentioned) dead.push({ L, id, idx: s.start, kind: "milestone" });
+        }
+    }
+    if (dead.length) {
+        const ex = dead.slice(0, 6).map((d) => `${d.L.id} ${d.kind} ${d.id}`).join(", ");
+        add(WARN, "N-PROMISEDEAD", dead[0].L.file, dead[0].idx,
+            `${dead.length} component(s) promise a multiplier/rate in their text but no consumer ever reads them (${ex}${dead.length > 6 ? " …" : ""}) — the player pays for a number that never applies. This is the no-effect() half of the dead-wiring class (54.4% of real upgrades wire through gainMult/gainExp instead of effect()).`,
+            "Either wire the id into the layer's gainMult()/gainExp()/passiveGeneration()/update() (`if (hasUpgrade(\"" + dead[0].L.id + "\", " + dead[0].id + ")) ret = ret.times(2)` / `if (hasMilestone(...)) ...`), or drop the promise from the text. unlock() chains do not count as consumers.");
+    } else pass("N-PROMISEDEAD", "every promised multiplier/rate has a consumer");
+}
+
+// N-MSDONE (WARN) — a milestone's displayed requirement number and its done() threshold must
+// be the same number. The-Softcap-Tree 2026-11-22: the ov valve chain shipped 11 of 12 rows
+// with stale labels (display "4 Valves", actual 600; display "1 Valve", actual 5) because a
+// rebalance moved done() and left the text — players wait for a milestone that never fires.
+{
+    const hits = [];
+    for (const L of layers) {
+        if (L.isUtility) continue;
+        const rec = fileRecs.get(L.file);
+        if (!rec) continue;
+        for (const s of layerUpgradeSpans(rec, L, "milestones")) {
+            const reqM = /requirementDescription[\s\S]{0,240}?["'`]([^"'`]*)["'`]/.exec(s.text);
+            if (!reqM) continue;
+            const shownNum = reqM[1].match(/\d[\d,]*(?:\.\d+)?(?:[eE]\d+)?/);
+            const doneM = /\b(?:gte|greaterThanOrEqualTo)\s*\(\s*([0-9][0-9.]*(?:[eE][0-9]+)?)\s*\)|>=\s*([0-9][0-9.]*(?:[eE][0-9]+)?)/.exec(s.text);
+            if (!shownNum || !doneM) continue; // dynamic text / non-literal threshold — skip
+            const shown = Number(shownNum[0].replace(/,/g, ""));
+            const actual = Number(doneM[1] || doneM[2]);
+            if (!isFinite(shown) || !isFinite(actual)) continue;
+            if (Math.abs(shown - actual) > Math.max(1e-9, actual * 1e-6)) {
+                hits.push({ L, id: s.key, idx: s.start, shown: shownNum[0], actual: doneM[1] || doneM[2] });
+            }
+        }
+    }
+    if (hits.length) {
+        const ex = hits.slice(0, 5).map((h) => `${h.L.id} m${h.id}: shows "${h.shown}" but fires at ${h.actual}`).join("; ");
+        add(WARN, "N-MSDONE", hits[0].L.file, hits[0].idx,
+            `${hits.length} milestone(s) display a requirement number different from their done() threshold (${ex}${hits.length > 5 ? "; …" : ""}) — the label lies, so players grind toward a threshold that does not exist. This is what a rebalance that moves done() without the text looks like.`,
+            "Make the threshold single-source: put the ladder in one array and read it from both requirementDescription and done(). At minimum update the text to the actual number.");
+    } else pass("N-MSDONE", "every milestone label matches its done() threshold");
+}
+
+// N-GRIDIDDOMAIN (WARN) — ids that can never render in the row*10+col grid.
+// The stock grid loops run row 1..rows and col 1..cols, so id 0 (row 0 / col 0) is
+// unreachable; and setRowCol computes cols from `id % 10`, so an id ending in 0 lands at
+// column 10 and stays invisible unless cols >= 10 is explicit. The-Softcap-Tree 2026-11-22:
+// 50 achievements with ids 0-49 rendered as 45 cells (9x5) — 11 invisible. The template's
+// setRowCol now lifts cols to 10 when a tail-zero id exists, so a patched engine copy only
+// needs the id-0 warning; a stock copy needs both.
+{
+    const lsPath = path.join(jsDir, "technical", "layerSupport.js");
+    let tailZeroSafe = false;
+    if (fs.existsSync(lsPath)) {
+        const lsRec = loadRec(lsPath);
+        tailZeroSafe = /%\s*10\s*===\s*0|%10==0/.test(lsRec.clean);
+    }
+    const GRID_FIELDS = ["upgrades", "buyables", "clickables", "challenges", "achievements"];
+    let hits = 0;
+    for (const L of layers) {
+        if (L.isUtility) continue;
+        const rec = fileRecs.get(L.file);
+        if (!rec) continue;
+        for (const field of GRID_FIELDS) {
+            const spans = layerUpgradeSpans(rec, L, field);
+            if (!spans.length) continue;
+            let explicitCols = 0;
+            const fm = new RegExp("\\b" + field + "\\s*:\\s*\\{").exec(L.code);
+            if (fm) {
+                const objStart = L.start + fm.index + fm[0].length - 1;
+                const close = matchBracket(rec.clean, rec.mask, objStart);
+                if (close > 0) {
+                    const cm = rec.clean.slice(objStart, close).match(/\bcols\s*:\s*(\d+)/);
+                    if (cm) explicitCols = parseInt(cm[1], 10);
+                }
+            }
+            const ids = spans.map((s) => Number(s.key)).filter((n) => !isNaN(n));
+            if (ids.includes(0)) {
+                hits++;
+                add(WARN, "N-GRIDIDDOMAIN", L.file, L.start,
+                    `layer "${L.id}" ${field}: id 0 sits at row 0 / column 0, which the grid loops (starting at 1) can never reach — that entry is invisible for the whole game.`,
+                    "Renumber it to 10 (row 1, col 10) or 20; keep ids >= 11 when possible (the template default).");
+            }
+            const tailZeros = ids.filter((n) => n > 0 && n % 10 === 0);
+            if (tailZeros.length && !tailZeroSafe && explicitCols < 10) {
+                hits++;
+                add(WARN, "N-GRIDIDDOMAIN", L.file, L.start,
+                    `layer "${L.id}" ${field}: id(s) ${tailZeros.join(", ")} end in 0 — setRowCol derives cols from id%10, so these land at column 10 and never render without an explicit cols >= 10 (this engine copy's setRowCol does not auto-lift cols).`,
+                    "Either renumber them (10 -> 11, 20 -> 21 …), set cols: 10 on the collection object, or patch setRowCol to treat a tail-zero id as column 10 (the bundled template does).");
+            }
+        }
+    }
+    if (!hits) pass("N-GRIDIDDOMAIN", "every grid id is reachable");
+}
+
+// N-REGDEAD (WARN) — registry keys that a whitelist forgets (trap purchases).
+// The pattern is a registry object of automated grants (`CAP_RAISES = { st13: { test, mult } … }`)
+// plus explicit key arrays that apply it. A key present in the registry but absent from every
+// array still counts in "how many raises do I own" loops while its effect never applies —
+// The-Softcap-Tree 2026-11-22: ovU12/ovU25/ovM1 worsened meta-compression and gave nothing.
+// Only fires when the registry clearly HAS a whitelist mechanism (most keys appear in arrays),
+// so pure for-in registries (language packs) never trip it.
+{
+    const REG_TEST = /\btest\s*\(|\bmult\s*:/;
+    const inArrays = new Set();
+    for (const f of allModderCandidates) {
+        const rec = loadRec(f);
+        for (const m of rec.clean.matchAll(/\[[^\[\]]*\]/g)) {
+            for (const s of m[0].matchAll(/["']([A-Za-z_$][\w$]*)["']/g)) inArrays.add(s[1]);
+        }
+    }
+    let hits = 0;
+    for (const f of allModderCandidates) {
+        const rec = loadRec(f);
+        const declRe = /(?:var|let|const)\s+([A-Za-z_$][\w$]*)\s*=\s*\{/g;
+        let m;
+        while ((m = declRe.exec(rec.clean))) {
+            if (rec.mask[m.index] !== 0) continue;
+            const open = m.index + m[0].length - 1;
+            const close = matchBracket(rec.clean, rec.mask, open);
+            if (close < 0) continue;
+            const body = rec.clean.slice(open, close + 1);
+            if (!REG_TEST.test(body)) continue; // not a grant registry
+            const keys = topLevelKeys(rec.clean, rec.mask, open, close + 1)
+                .map((k) => k.key).filter((k) => /^[A-Za-z_$][\w$]*$/.test(k));
+            if (keys.length < 3) continue;
+            const refd = keys.filter((k) => inArrays.has(k));
+            if (refd.length < Math.max(2, Math.ceil(keys.length * 0.5))) continue; // no whitelist mechanism
+            const missing = keys.filter((k) => !inArrays.has(k));
+            if (!missing.length) continue;
+            hits++;
+            add(WARN, "N-REGDEAD", f, m.index,
+                `registry "${m[1]}" declares ${keys.length} grant(s) but ${missing.length} never appear in any key array: ${missing.slice(0, 8).join(", ")}${missing.length > 8 ? " …" : ""} — they are counted as owned (loops over the registry) while their effect is applied by nothing, i.e. trap purchases.`,
+                "Add the missing keys to the whitelist array the consumers iterate, or remove the registry rows. A registry key that only exists inside its own test() is dead weight.");
+        }
+    }
+    if (!hits) pass("N-REGDEAD", "every grant-registry key appears in a consumer key list");
+}
+
 // D-LOCALWIRE — a main layer whose own upgrades never touch its own production.
 // Real games usually DO wire at least one (cost ≤0 guidance: the layer's upgrades are
 // the player's main lever on that layer). WARN only — cross-layer-only boosts are a
@@ -1637,7 +1931,7 @@ function layerUpgradeSpans(rec, L, field) {
         const ups = layerUpgradeSpans(rec, L, "upgrades");
         const withEffect = ups.filter((s) => /(^|[{,])\s*effect\s*\(/.test(s.text));
         if (withEffect.length < TH.localWireMinEffects) continue;
-        const hookSrc = ["gainMult", "gainExp", "passiveGeneration", "update"]
+        const hookSrc = ["gainMult", "gainExp", "passiveGeneration", "update", "zoneList"]
             .map((kw) => { const m = L.code.match(new RegExp("\\b" + kw + "\\s*\\(")); return m ? functionBody(L.code, m.index) || "" : ""; })
             .join("\n");
         const wired = withEffect.filter((s) => new RegExp("(?<![\\w$])" + String(s.key) + "(?![\\w$])").test(hookSrc));
@@ -1926,12 +2220,17 @@ function layerUpgradeSpans(rec, L, field) {
 // N-HOTKEYDESC — "Don't forget to add hotkeys! You need to have the key in the description,
 // like 'p: reset for prestige points'" (2020-10-07). The key is what TMT renders on the
 // button; without it in the text the player never learns the binding.
+// The info tab prints hotkeys[key].description straight off the RAW definition object, so this
+// reads both spellings the engine accepts — `hotkeys: [ … ]` and `hotkeys: { 1: { … } }` — with
+// the description as a literal, a method or a getter. An entry with NO description renders as a
+// blank line, which is a finding too (The Riemann Theorems Tree shipped twelve such entries and
+// the old array-only regex reported "no hotkeys declared").
 {
     let hotkeys = 0, labelled = 0;
     for (const L of layers) {
         const rec = fileRecs.get(L.file);
         if (!rec) continue;
-        const hm = L.code.match(/\bhotkeys\s*:\s*\[/);
+        const hm = L.code.match(/\bhotkeys\s*:\s*[\[\{]/);
         if (!hm) continue;
         const open = hm.index + hm[0].length - 1;
         // stay inside L.code: its indices are layer-relative, not file-relative
@@ -1940,13 +2239,37 @@ function layerUpgradeSpans(rec, L, field) {
         if (close < 0) continue;
         const seg = L.code.slice(open, close + 1);
         const segMask = layerMask.slice(open, close + 1);
-        const re = /\bkey\s*:\s*(["'])([^"']+)\1\s*,\s*description\s*:\s*(["'])([^"']*)\3/g;
-        for (const h of codeMatches(seg, segMask, re)) {
+        const keyRe = /\bkey\s*:\s*(["'])([^"']+)\1/g;
+        const entries = [];
+        let km;
+        while ((km = keyRe.exec(seg))) {
+            if (segMask[km.index] !== 0) continue;
+            entries.push({ key: km[2], idx: km.index });
+        }
+        for (let i = 0; i < entries.length; i++) {
+            const e = entries[i];
+            const end = i + 1 < entries.length ? entries[i + 1].idx : seg.length;
+            const body = seg.slice(e.idx, end);
+            const bodyMask = segMask.slice(e.idx, end);
             hotkeys++;
-            if (new RegExp("(?:^|\\W)" + escapeRe(h[2]) + "\\s*:", "i").test(h[4])) { labelled++; continue; }
-            add(WARN, "N-HOTKEYDESC", L.file, L.start + hm.index,
-                `layer "${L.id}" hotkey "${h[2]}" has description "${h[4]}" without the key in it — the player never sees which key to press (TMT author, 2020-10-07)`,
-                `Put the key in the text, e.g. "${h[2]}: reset for ${(L.config && L.config.resource) || "prestige points"}".`);
+            // description may be a literal, a method or a getter — collect its literals
+            let descText = null;
+            const dm = body.match(/\b(?:get\s+)?(?:desc|description)\b/);
+            if (dm) {
+                const after = body.slice(dm.index);
+                const afterMask = bodyMask.slice(dm.index);
+                descText = stringLiterals({ src: after, mask: afterMask }, 0, after.length).join(" ");
+            }
+            if (descText === null) {
+                add(WARN, "N-HOTKEYDESC", L.file, L.start + open + e.idx,
+                    `layer "${L.id}" hotkey "${e.key}" has no description/desc — the info tab prints hotkeys[key].description from the raw definition object, so the player sees a blank line and never learns the binding`,
+                    `Add description: "${e.key}: …" (a literal string), or a \`get description()\` getter when the text is bilingual.`);
+                continue;
+            }
+            if (new RegExp("(?:^|[^\\w])" + escapeRe(e.key) + "(?:$|[^\\w])", "i").test(descText)) { labelled++; continue; }
+            add(WARN, "N-HOTKEYDESC", L.file, L.start + open + e.idx,
+                `layer "${L.id}" hotkey "${e.key}" has description "${descText.slice(0, 60)}" without the key in it — the player never sees which key to press (TMT author, 2020-10-07)`,
+                `Put the key in the text, e.g. "${e.key}: reset for ${(L.config && L.config.resource) || "prestige points"}".`);
         }
     }
     if (hotkeys === 0) pass("N-HOTKEYDESC", "no hotkeys declared");
@@ -2642,6 +2965,20 @@ const ID_COLLECTIONS = ["upgrades", "buyables", "milestones", "challenges", "ach
     const KEYWORDS = new Set(["if", "for", "while", "switch", "catch", "return", "typeof", "void", "delete", "throw", "new", "case", "else", "do", "in", "of", "await", "yield"]);
     // engine-scope globals a mod file may legitimately reassign (save import: player = tempPlr)
     const ENGINE_GLOBALS = new Set(["player", "tempPlr", "tmp", "options", "modInfo", "layers", "Decimal", "Vue", "break_eternity"]);
+    // ...plus every name the ENGINE FILES declare themselves: game.js owns `needCanvasUpdate`
+    // (var, line 2), `interval` and `ticking`; utils.js owns `shiftDown`/`ctrlDown`. A mod file
+    // reassigning one of those is using the engine's own global, not leaking a new one — the
+    // old fixed list flagged the stock toggleChinese() idiom.
+    for (const dir of [jsDir, path.join(jsDir, "technical"), path.join(jsDir, "utils")]) {
+        let names = [];
+        try { names = fs.readdirSync(dir).filter((n) => n.endsWith(".js")); } catch (_) { continue; }
+        for (const n of names) {
+            const engineRec = loadRec(path.join(dir, n));
+            let dm;
+            const declRe = /\b(?:var|let|const)\s+([A-Za-z_$][\w$]*)/g;
+            while ((dm = declRe.exec(engineRec.clean))) ENGINE_GLOBALS.add(dm[1]);
+        }
+    }
     for (const f of allModderCandidates) {
         const rec = loadRec(f);
         const re = /^[ \t]+([A-Za-z_$][\w$]{2,})[ \t]*=(?![=>])/gm;
@@ -3106,6 +3443,291 @@ const ID_COLLECTIONS = ["upgrades", "buyables", "milestones", "challenges", "ach
         }
     }
     if (!hits) pass("D-DIFFNUM", "no update() calls Decimal methods on the raw numeric diff");
+}
+
+// ===========================================================================
+// Phase-⑫ late-game display & engine-API rules (2026-12-12, The Riemann Theorems Tree
+// whole-game bug hunt). Every rule below encodes a defect that shipped past ALL of the rules
+// above with 0 FAIL, because each one lives in the gap between "the code runs" and "the
+// player can read or reach it":
+//   D-TEXTCODE    (FAIL) a prose string literal contains raw JS (player./new Decimal()/tmp[)
+//   N-TEXTSTYLE   (WARN) method-call notation in prose (".log10", ".pow(") — reads as code
+//   N-TEXTSCI     (WARN) scientific notation in prose ("1e4"); amounts print in full digits
+//   N-AUTOBUYGUARD (FAIL) autoUpgrade present and no ownership guard, so the string/number id
+//                 mismatch re-buys (and re-charges) every click-bought upgrade
+//   N-BUYMAXDEAD  (FAIL) a buyable defines buyMax() but nothing can reach it
+//   N-MULTROUND   (WARN) effectDisplay formats a fractional multiplier with formatWhole
+//   N-SINGLETAB   (WARN) object-form tabFormat with one key renders a lone subtab button
+//   N-LANGCHROME  (WARN) a language mode exists but engine chrome is hard-coded English
+// ===========================================================================
+
+// Text literals for the display rules: plain quotes as-is, template literals with their
+// ${…} interpolation code removed (that code is legitimate JS, not prose).
+function textLiterals(rec) {
+    const { src, mask } = rec;
+    const out = [];
+    let i = 0;
+    while (i < src.length) {
+        const st = mask[i];
+        if (st === 1) {
+            const q = src[i];
+            let j = i + 1, buf = "";
+            while (j < src.length && src[j] !== q && src[j] !== "\n") {
+                if (src[j] === "\\") { buf += src[j + 1] || ""; j += 2; continue; }
+                buf += src[j]; j++;
+            }
+            if (buf) out.push({ text: buf, start: i });
+            i = j + 1;
+            continue;
+        }
+        if (st === 2) {
+            const start = i;
+            let j = i + 1, buf = "";
+            while (j < src.length && mask[j] === 2) {
+                if (src[j] === "\\") { buf += src[j + 1] || ""; j += 2; continue; }
+                if (src[j] === "$" && src[j + 1] === "{") {
+                    let d = 1; j += 2;
+                    while (j < src.length && d > 0) {
+                        if (src[j] === "{") d++;
+                        else if (src[j] === "}") d--;
+                        j++;
+                    }
+                    continue;
+                }
+                if (src[j] === "`") { j++; break; }
+                buf += src[j]; j++;
+            }
+            if (buf) out.push({ text: buf, start });
+            i = j;
+            continue;
+        }
+        i++;
+    }
+    return out;
+}
+
+// D-TEXTCODE / N-TEXTSTYLE / N-TEXTSCI — prose must read as prose.
+{
+    const looksLikeText = (s) => /[\s\u3000-\u9fff\uff00-\uffef]/.test(s) || s.length > 40;
+    let codeHits = 0, styleHits = 0, sciHits = 0;
+    const seenLines = new Set(); // one finding per rule per line (zh/en args share a line)
+    for (const f of allModderCandidates) {
+        const rec = loadRec(f);
+        for (const lit of textLiterals(rec)) {
+            if (!looksLikeText(lit.text)) continue;
+            const line = lineOf(rec.lines, lit.start);
+            const once = (rule) => {
+                const k = rule + "|" + f + "|" + line;
+                if (seenLines.has(k)) return false;
+                seenLines.add(k);
+                return true;
+            };
+            const codeM = lit.text.match(/\bplayer\.[\w.]+|\bnew\s+Decimal\s*\(|\btmp\[[^\]]*\]/);
+            if (codeM) {
+                codeHits++;
+                if (once("D-TEXTCODE")) add(FAIL, "D-TEXTCODE", f, lit.start,
+                    `a user-facing string contains raw JavaScript (\`${codeM[0]}\`) — a code expression was baked into text the player reads`,
+                    "Build display text from resource names and pre-formatted numbers (L(\"资源源：\" + name, \"source: \" + name)); never concatenate an expression source string into a description.");
+                continue;
+            }
+            const styleM = lit.text.match(/\.log10\b|\.pow\s*\(/);
+            if (styleM) {
+                styleHits++;
+                if (once("N-TEXTSTYLE")) add(WARN, "N-TEXTSTYLE", f, lit.start,
+                    `a user-facing string uses method-call notation (\`${styleM[0]}\`) — it reads as code`,
+                    "Write formulas in function notation: \"×(log10(source + 1) + 1)\" rather than \"×(source+1).log10+1\".");
+            }
+            const sciM = lit.text.match(/\b\d+(?:\.\d+)?e\d+\b/);
+            if (sciM) {
+                sciHits++;
+                if (once("N-TEXTSCI")) add(WARN, "N-TEXTSCI", f, lit.start,
+                    `a user-facing string shows "${sciM[0]}" — scientific notation; the standing display rule is full digits with thousands separators`,
+                    "Print amounts through formatWhole/formatMult (the template's full-digit formatter) and write thresholds like 10,000 instead of 1e4.");
+            }
+        }
+    }
+    if (!codeHits) pass("D-TEXTCODE", "no raw JavaScript inside display text");
+    if (!styleHits) pass("N-TEXTSTYLE", "no method-call notation inside display text");
+    if (!sciHits) pass("N-TEXTSCI", "no scientific notation inside display text");
+}
+
+// N-AUTOBUYGUARD — the engine's autobuyer iterates ids with for-in (STRINGS) while a click
+// passes numbers; stock buyUpg() compares with includes(id), so every click-bought upgrade is
+// bought — and charged — a second time once autoUpgrade turns on. Guard either in the engine
+// (hasUpgrade in buyUpg) or in every upgrade's canAfford().
+{
+    const autoLayers = [];
+    for (const L of layers) {
+        if (L.isUtility) continue;
+        const mask = maskOf(L);
+        if (!mask) continue;
+        if (codeMatches(L.code, mask, /\bautoUpgrade\s*[:(]/g).length) autoLayers.push(L);
+    }
+    if (!autoLayers.length) {
+        pass("N-AUTOBUYGUARD", "no autoUpgrade hook — n/a");
+    } else {
+        let engineGuarded = false;
+        const utilsPath = path.join(jsDir, "utils.js");
+        if (fs.existsSync(utilsPath)) {
+            const uRec = loadRec(utilsPath);
+            const fn = uRec.clean.match(/function\s+buyUpg\s*\(/);
+            if (fn) engineGuarded = /hasUpgrade\s*\(\s*layer\s*,\s*id\s*\)/.test(functionBody(uRec.clean, fn.index));
+        }
+        if (engineGuarded) {
+            pass("N-AUTOBUYGUARD", "buyUpg() refuses owned ids (engine patched)");
+        } else {
+            let hits = 0, checked = 0;
+            for (const L of layers) {
+                if (L.isUtility) continue;
+                const rec = fileRecs.get(L.file);
+                if (!rec) continue;
+                const bad = [];
+                for (const s of layerUpgradeSpans(rec, L, "upgrades")) {
+                    checked++;
+                    const guarded = /\bcanAfford\s*[:(]/.test(s.text) && /hasUpgrade\s*\(/.test(s.text);
+                    if (!guarded) bad.push({ key: s.key, start: s.start });
+                }
+                if (!bad.length) continue;
+                hits += bad.length;
+                add(FAIL, "N-AUTOBUYGUARD", L.file, L.start + bad[0].start,
+                    `layer "${L.id}" has ${bad.length} upgrade(s) with no ownership guard (${bad.slice(0, 6).map((b) => b.key).join(", ")}${bad.length > 6 ? ", …" : ""}), and the engine's buyUpg() matches ids with includes(): the autobuyer (autoUpgrade in "${autoLayers[0].id}") passes STRING ids while a click passes numbers, so each click-bought upgrade is bought and charged twice`,
+                    "Return false once owned: `canAfford() { return !hasUpgrade(this.layer, this.id) && player[...].points.gte(this.cost) }` — or patch the engine's buyUpg() to use hasUpgrade(layer, id) (the bundled template does).");
+            }
+            if (!hits) pass("N-AUTOBUYGUARD", `autoUpgrade present but every upgrade guards ownership (${checked} checked)`);
+        }
+    }
+}
+
+// N-BUYMAXDEAD — stock v2.7 has buyMaxBuyable() but NOTHING calls it: the buyable button's
+// click handler only runs buy(). A buyable that defines buyMax() and nothing else is a dead
+// promise (the Formula panel even advertises "Buy Max spends the geometric sum").
+{
+    let engineRoutes = false;
+    const utilsPath = path.join(jsDir, "utils.js");
+    if (fs.existsSync(utilsPath)) {
+        const uRec = loadRec(utilsPath);
+        const fn = uRec.clean.match(/function\s+buyBuyable\s*\(/);
+        if (fn) {
+            const body = functionBody(uRec.clean, fn.index);
+            engineRoutes = /buyMaxPressed\s*\(\s*\)/.test(body) && /buyMaxBuyable\s*\(/.test(body);
+        }
+    }
+    let hits = 0, defined = 0;
+    for (const L of layers) {
+        if (L.isUtility) continue;
+        const rec = fileRecs.get(L.file);
+        if (!rec) continue;
+        for (const s of layerUpgradeSpans(rec, L, "buyables")) {
+            if (!/\bbuyMax\s*[:(]/.test(s.text)) continue;
+            defined++;
+            if (engineRoutes) continue;
+            const buyM = s.text.match(/\bbuy\s*\(\s*\)\s*\{/);
+            if (buyM) {
+                const body = functionBody(s.text, s.text.indexOf("buy", buyM.index));
+                if (/buyMax|geometricBuyMax|buyMaxBuyable/.test(body)) continue;
+            }
+            hits++;
+            add(FAIL, "N-BUYMAXDEAD", L.file, L.start + s.start,
+                `layer "${L.id}" buyable ${s.key} defines buyMax() but nothing can reach it — stock buyBuyable() only ever calls buy(), and buyMaxBuyable() has no caller in v2.7`,
+                "Route a modifier click from buy(): `if (buyMaxPressed()) { buyMaxBuyable(this.layer, this.id); return }` — or patch the engine's buyBuyable() (the bundled template does). Say so in the tooltip.");
+        }
+    }
+    if (!defined) pass("N-BUYMAXDEAD", "no buyable defines buyMax — n/a");
+    else if (!hits) pass("N-BUYMAXDEAD", `every buyMax() is reachable (${defined} checked)`);
+}
+
+// N-MULTROUND — effectDisplay() of a fractional multiplier through formatWhole(): ×1.1 prints
+// as "×1" and ×2.35 as "×2", so the upgrade reads as doing nothing.
+{
+    let hits = 0, checked = 0;
+    for (const L of layers) {
+        if (L.isUtility) continue;
+        const mask = maskOf(L);
+        if (!mask) continue;
+        const re = /\beffectDisplay\s*(?:\(\s*\)\s*\{|:\s*function\s*\()/g;
+        let m;
+        while ((m = re.exec(L.code))) {
+            if (mask[m.index] !== 0) continue;
+            const brace = L.code.indexOf("{", m.index);
+            if (brace < 0) continue;
+            const end = matchBracketFrom(L.code, brace);
+            if (end < 0) continue;
+            const body = L.code.slice(brace, end + 1);
+            checked++;
+            if (/\bformatWhole\s*\(/.test(body) && /\.pow\s*\(|\.log\s*\(|\.log10\s*\(/.test(body)) {
+                hits++;
+                add(WARN, "N-MULTROUND", L.file, L.start + m.index,
+                    `layer "${L.id}" effectDisplay() formats a fractional multiplier with formatWhole() — values like ×1.1 and ×2.35 print as "×1" and "×2", so the upgrade looks like it does nothing`,
+                    "Use a two-decimal formatter below 100 (the template's formatMult: `d.toFixed(2)` with trailing zeros trimmed) and formatWhole only above 100.");
+            }
+        }
+    }
+    if (!hits) pass("N-MULTROUND", "multiplier readouts keep their decimals");
+}
+
+// N-SINGLETAB — object-form tabFormat with exactly one key makes the engine render a lone
+// subtab button labelled with that key ("main") above the content. Array-form has no bar.
+{
+    let hits = 0, checked = 0;
+    for (const L of layers) {
+        if (L.isUtility) continue;
+        const rec = fileRecs.get(L.file);
+        if (!rec) continue;
+        const objStart = rec.clean.indexOf("{", L.start);
+        if (objStart < 0 || objStart >= L.end) continue;
+        const k = topLevelKeys(rec.clean, rec.mask, objStart, L.end).find((x) => x.key === "tabFormat");
+        if (!k) continue;
+        let i = k.idx + "tabFormat".length;
+        while (i < L.end && (rec.mask[i] !== 0 || /\s/.test(rec.clean[i]))) i++;
+        if (rec.clean[i] !== ":") continue;
+        i++;
+        while (i < L.end && (rec.mask[i] !== 0 || /\s/.test(rec.clean[i]))) i++;
+        if (rec.clean[i] !== "{") continue;
+        const close = matchBracket(rec.clean, rec.mask, i);
+        if (close < 0) continue;
+        const keys = topLevelKeys(rec.clean, rec.mask, i, close).filter((x) => !/^(rows|cols)$/i.test(x.key));
+        checked++;
+        if (keys.length === 1) {
+            hits++;
+            add(WARN, "N-SINGLETAB", L.file, L.start + k.idx,
+                `layer "${L.id}" uses object-form tabFormat with a single key ("${keys[0].key}") — the engine renders a lone subtab button labelled with that key above the content`,
+                "Use array-form tabFormat for a single-panel page: tabFormat: [ …content items… ] — no subtab bar is rendered.");
+        }
+    }
+    if (!hits) pass("N-SINGLETAB", checked ? "no single-key tabFormat (a lone subtab button)" : "no object-form tabFormat — n/a");
+}
+
+// N-LANGCHROME — a language mode exists but the engine chrome is hard-coded English, so half
+// the UI stays English after the toggle. The bundled template calls L() in its chrome.
+{
+    let lang = false;
+    for (const f of allModderCandidates) {
+        if (/chinesemode|toggleChinese/.test(loadRec(f).src)) { lang = true; break; }
+    }
+    if (!lang) {
+        pass("N-LANGCHROME", "no language mode declared — n/a");
+    } else {
+        const checks = [
+            { rel: "js/components.js", needles: ["Currently:", "Cost:"], label: "upgrade cards" },
+            { rel: "js/technical/systemComponents.js", needles: ["Autosave:", "Time Played:"], label: "overlay / options / info" },
+            { rel: "index.html", needles: ["Play Again"], label: "end screen" },
+        ];
+        let hits = 0, checkedFiles = 0;
+        for (const c of checks) {
+            const p = path.join(gameDir, c.rel);
+            if (!fs.existsSync(p)) continue;
+            checkedFiles++;
+            const src = fs.readFileSync(p, "utf8");
+            const raw = c.needles.filter((n) => src.includes(n));
+            if (raw.length && !/L\s*\(\s*["']/.test(src)) {
+                hits++;
+                add(WARN, "N-LANGCHROME", p, null,
+                    `the game declares a language mode but ${c.label} still hard-codes English chrome (${raw.map((n) => `"${n.trim()}"`).join(", ")}) — switching to the other language leaves these labels in English`,
+                    "Call L(\"中文\", \"English\") in the engine templates (the bundled template does), or record in the brief that the chrome stays English by design.");
+            }
+        }
+        if (!hits) pass("N-LANGCHROME", checkedFiles ? "engine chrome follows the language toggle" : "no engine files to check — n/a");
+    }
 }
 
 // ---------------------------------------------------------------------------

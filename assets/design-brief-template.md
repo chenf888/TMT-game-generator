@@ -237,5 +237,12 @@ tuning signal; a bad row routes through §10 → tuning.js → sim). Late layers
 |---|---|---|---|
 | | | | |
 
+Display audit (SKILL.md Stage 6.5 item 6; handbook 14 §5): `dom-audit.js` findings ___ / 0,
+run on the four states — fresh / mid `--save-at` / endgame / endgame + Keep Going — in ___
+language(s). Scientific notation, `undefined`/`NaN` amounts, function source rendered as text,
+card overflow and an empty content grid all count as a §12 row above. Grid render count
+(`grid-audit.js`, every layer × microtab): ___ / 0 findings — opening a tab is not proof its
+content rendered; count the boxes.
+
 Final gates: static ___ PASS / ___ WARN / 0 FAIL (every WARN has a §9.1 row); i18n ___;
-smoke ___; measured lower bound ___ h.
+smoke ___; measured lower bound ___ h; dom-audit ___ / 0 findings; grid-audit ___ / 0 findings.

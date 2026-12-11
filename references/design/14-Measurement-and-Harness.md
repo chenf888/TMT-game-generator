@@ -253,11 +253,16 @@ one of them.
       booted into a half-built `layers` object (the Braille Tree §12.1); dynamic mod scripts
       with a set-attribute `"async"` raced so `layers.js` ran before `tuning.js` (the Double
       Ninth Tree D25) — both now fixed in the template loader and asserted by the tests.
-- [ ] **Every layer tab opens, and every microtab inside it renders.** *Incidents:* a custom
-      layer whose `canReset()` needed its own state could never be opened (D-CANRESETDEAD);
-      a bar hook calling Decimal methods on a plain number aborted the Vue mount and left the
-      page on "Loading..." (07 Part C) — a render-time throw is visible only as a stuck page,
-      never as a boot error.
+- [ ] **Every layer tab opens, and every microtab inside it renders BOXES — not just text.**
+      *Incidents:* a custom layer whose `canReset()` needed its own state could never be opened
+      (D-CANRESETDEAD); a bar hook calling Decimal methods on a plain number aborted the Vue
+      mount and left the page on "Loading..." (07 Part C) — a render-time throw is visible only
+      as a stuck page, never as a boot error. Opening a tab is not proof its content rendered:
+      The-Softcap-Tree (2026-11-22) had nine layers whose upgrades/buyables lists were **blank**
+      because the tabFormat slots carried component ids where the renderer expects row numbers
+      (`row*10+col` — 07 Part F35); static_checks, the smoke harness and a 9 h sim were all
+      green. Run `assets/harness/grid-audit.js` (paste into the page, await the result): it
+      walks every layer × microtab and counts rendered boxes, requiring `findings.length === 0`.
 - [ ] **One real prestige per layer kind; buy one upgrade and one buyable; click a clickable.**
       *Incidents:* a `doReset` that wiped the currency it had just granted — best rose, points
       stayed 0 (07 Part F17); the sim masked it because its reset port auto-kept `points` (§2).
@@ -270,7 +275,20 @@ one of them.
       pre-tick value (one build chased a phantom crash that existed only in the injected
       same-frame assertion).
 - [ ] **Console clean at the end.** Re-run Stage 5 after every fix; record each browser-only
-      fix in the brief's §12 so the next build inherits the pattern.
+      fix in the brief's §12 so the next build inherits the pattern. After touching display or
+      helpers code, re-run the simulator **to a full report** — a display patch that called an
+      engine formatter the harness stubs (`commaFormat`) crashed the report after a 26 h run
+      (16-Engine-Known-Defects #8).
+- [ ] **Display audit: `dom-audit.js` reports 0 findings**, once per language the game ships,
+      on four states: fresh, a mid-game `--save-at`, the endgame save, and endgame + Keep Going.
+      *Incidents (2026-12-12, The Riemann Theorems Tree):* 1e16 printed as "1e20" (16 #1), a
+      buyable at ×1.1 read "×1", the info-tab hotkey list was blank (16 #4), half the Chinese UI
+      stayed English (16 #7), and 15 frozen popups covered the win text (16 #5). The auditor
+      checks e-notation, bad tokens, function source rendered as text, card overflow, and an
+      empty content grid on the current page —
+      paste `assets/harness/dom-audit.js` into the page (or `evaluate` its text) and require
+      `findings.length === 0`. Any candidate defect must be reproduced on screen before you
+      touch the code; a "defect" read out of source without a reproduction is a guess.
 
 Run it with the bundled no-store server (`node tools/serve.js`, copied from
 `assets/harness/`) plus a real browser — `python -m http.server` and `npx http-server` send
@@ -308,7 +326,10 @@ and offline only exist once the last layer is written.
 first unlocks and writes `tools/save-at-<layerId>.js`: a one-line
 `localStorage.setItem(modInfo.id, "<base64>")` in exactly the engine's own format
 (save.js:7 — `btoa(unescape(encodeURIComponent(JSON.stringify(player))))`; `Buffer.from(json,
-"utf8").toString("base64")` is byte-identical). Paste the line into the console and the page
+"utf8").toString("base64")` is byte-identical). The dump also carries the top-level fields the
+sim does not track — `timePlayed`, `time`, `versionType`, `version`, `tab` (the layer under
+test), `navTab`, `keepGoing`, `hasNaN` — so the end screen reports a real elapsed time and the
+page opens on that layer instead of the start tab. Paste the line into the console and the page
 reopens at that layer's entry: `load()` is `Object.assign(getStartPlayer(), parsed)` plus
 `fixSave()`, so a partial engine-shaped save is legal — `Decimal.toJSON()` (= toString)
 round-trips through fixData's `new Decimal(...)` wherever the start player holds one, and

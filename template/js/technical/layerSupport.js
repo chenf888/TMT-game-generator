@@ -249,15 +249,30 @@ function readData(data, args=null){
 		return data;
 }
 
+// Rows for the grid components: row 0 is a legal row (ids 1-9 live there), so the
+// components iterate 0..rows instead of 1..rows. With every id >= 11 the extra pass is
+// invisible (each cell is v-if'd away) — it only matters for games that use ids 1-10.
+function rowRange(rows) {
+    const out = []
+    for (let i = 0; i <= rows; i++) out.push(i)
+    return out
+}
+
 function setRowCol(upgrades) {
-    if (upgrades.rows && upgrades.cols) return
-    let maxRow = 0
-    let maxCol = 0
-    for (up in upgrades) {
-        if (!isNaN(up)) {
-            if (Math.floor(up/10) > maxRow) maxRow = Math.floor(up/10)
-            if (up%10 > maxCol) maxCol = up%10
-        }
+    // rows/cols are honoured INDIVIDUALLY. An explicit `cols: 10` used to be silently
+    // overwritten because the guard required BOTH — The-Softcap-Tree 2026-11-22 collapsed
+    // 50 achievements (ids 0-49) into a 9-column grid and every x0 id vanished.
+    let maxRow = (upgrades.rows !== undefined) ? upgrades.rows : 0
+    let maxCol = (upgrades.cols !== undefined) ? upgrades.cols : 0
+    for (const up in upgrades) {
+        if (isNaN(up)) continue
+        const r = Math.floor(up / 10)
+        const c = up % 10
+        if (r > maxRow) maxRow = r
+        // a tail-zero id (10, 20, …) sits at column 10 in the row*10+col grid; without
+        // lifting cols it would never render
+        if (c === 0 && Number(up) > 0) { if (maxCol < 10) maxCol = 10 }
+        else if (c > maxCol) maxCol = c
     }
     upgrades.rows = maxRow
     upgrades.cols = maxCol

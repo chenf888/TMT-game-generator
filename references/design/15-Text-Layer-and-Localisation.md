@@ -168,6 +168,29 @@ scrolling. Give such a mode a body class (`html.brl-mode`) applying `word-break:
 and `overflow-wrap: anywhere`, and render digits through the script's own number signs
 rather than leaving ASCII numerals inside a translated sentence.
 
+**T2 games: the bundled template already speaks both languages.** Its chrome calls
+`L("中文", "English")` — upgrade cards ("Currently:/Cost:"), the overlay head, the options tab,
+the info tab, the end screen, `main-display`/`resource-display`, the popup titles and the
+hard-reset/import dialogs — microtab buttons read a `tabLabel()` and tree nodes a
+`tooltipLocked()`. A T2 game therefore only has to call `L()` in its own layer text. Static rule
+`N-LANGCHROME` flags a chrome file that still hard-codes English, and the display audit
+(14 §5) must be run once per language the game ships.
+
+## §4b Display rules that apply at every tier
+
+These are not translation problems but readability ones, and they are rules at T1 too:
+
+- **Full digits, never scientific notation.** From 1e9 up, amounts print with thousands
+  separators ("1,000,000,000"). The stock `format`/`formatWhole` switch to `1.00e9`; a
+  full-digit patch must also handle break_eternity **layer 1 (≥ 9e15)**, where stock
+  `commaFormat` prints the wrong value (16-Engine-Known-Defects #1). Prose thresholds follow
+  the same rule: "10,000", never "1e4" (`N-TEXTSCI`).
+- **Fractional multipliers keep two decimals.** `formatWhole(1.1)` prints "×1" and the upgrade
+  looks dead; use a two-decimal formatter below 100 (`N-MULTROUND`).
+- **No code in text.** A description that contains `player.`/`new Decimal()` (a generator baked
+  an expression into a string) or method-call notation like `.log10` reads as source
+  (`D-TEXTCODE`, `N-TEXTSTYLE`).
+
 ---
 
 ## §5 Checklist
@@ -177,7 +200,12 @@ rather than leaving ASCII numerals inside a translated sentence.
 - [ ] Exactly one accessor; every user-facing string goes through it (grep for stray literals).
 - [ ] Keys namespaced `<layer>.<component><id>.<field>`; no key reused for a second meaning.
 - [ ] Descriptions/titles/tooltips/`winText` are **functions**, not module-scope values.
-- [ ] `main-display` overridden (F7) in any non-English game.
+- [ ] `main-display` overridden (F7) in any non-English game — **or** the bundled template's
+      `L()` chrome kept (it makes the stock components bilingual).
+- [ ] Chrome bilingual for the declared tier: T2 inherits the template's `L()` calls; T3+ swap
+      to `t("ui.*")` per §4 (`N-LANGCHROME` reports leftovers).
+- [ ] Display rules from §4b hold: full digits (no `1.00e9`), two-decimal multipliers, no code
+      or scientific notation in prose (`N-TEXTSCI`, `N-MULTROUND`, `D-TEXTCODE`).
 - [ ] T3+: the engine's chrome localized via §4 — `i18n_check` covers the six chrome files
       and `index.html`, with 0 missing `ui.*` keys.
 - [ ] A changed default language bumped the preference key (`<id>.lang` → `<id>.lang.v2`), so

@@ -185,6 +185,11 @@ global.window = global;
 global.Decimal = Decimal;
 global.format = (x) => (x && x.toString ? x.toString() : String(x));
 global.formatWhole = global.format;
+/* Display patches in helpers.js call the engine's commaFormat; without a stub the harness
+ * throws the moment a value crosses 1e9 — and the throw lands while building the FINAL
+ * report, after hours of simulation (The Riemann Theorems Tree lost a 26 h run this way). */
+global.commaFormat = (x, p) => (x && x.toString ? x.toString() : String(x));
+const safeFormat = (x) => { try { return global.format(x); } catch (e) { return String(x); } };
 global.formatTime = (s) => String(s);
 global.formatSmall = global.format;
 global.TREE_LAYERS = [];
@@ -637,7 +642,21 @@ function dumpSaveAt() {
     const info = global.modInfo || {};
     const modId = (info.id !== undefined && info.id !== null) ? info.id
         : String(info.name || "game").replace(/\s+/g, "-") + "-" + String(info.author || "ai").replace(/\s+/g, "-");   // save.js getModID fallback
-    const b64 = Buffer.from(JSON.stringify(player), "utf8").toString("base64");
+    // Top-level fields the engine's start player carries but the sim does not track: without
+    // them the handed-off save boots with timePlayed 0 (the end screen then reports
+    // "0.48s to beat the game") and lands on the start tab instead of the layer under test.
+    const layout = global.layoutInfo || {};
+    const dumpPlayer = Object.assign({}, player, {
+        timePlayed: Math.round(t),
+        time: Date.now(),
+        versionType: modId,
+        version: (global.VERSION && global.VERSION.num) || "0.1",
+        tab: SAVE_AT || layout.startTab || "p",
+        navTab: layout.startNavTab || "none",
+        keepGoing: false,
+        hasNaN: false,
+    });
+    const b64 = Buffer.from(JSON.stringify(dumpPlayer), "utf8").toString("base64");
     const line = 'localStorage.setItem(' + JSON.stringify(modId) + ', ' + JSON.stringify(b64) + '); location.reload();';
     saveAtPath = path.join(game, "tools", "save-at-" + SAVE_AT + ".js");
     fs.mkdirSync(path.dirname(saveAtPath), { recursive: true });
@@ -743,7 +762,7 @@ const report = {
     game, reachedEndgame: reached, totalHours: +hours.toFixed(2),
     firstPurchaseSeconds: events.firstPurchase,
     firstPrestigeSeconds: events.firstPrestige,
-    peakIncome: global.format(peakIncome), peakAtSeconds: +peakAt.toFixed(1),
+    peakIncome: safeFormat(peakIncome), peakAtSeconds: +peakAt.toFixed(1),
     clickSeconds: CLICK, dtSeconds: DT,
     layers: layerOrder.length,
     upgradesBought: layerOrder.reduce((n, id) => n + player[id].upgrades.length, 0),

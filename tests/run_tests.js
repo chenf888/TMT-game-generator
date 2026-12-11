@@ -113,6 +113,10 @@ console.log("== test 2: fixture-bad must report every injected defect ==");
             // defects.js layer "q" has no startData AT ALL because it lives inside the factory.
             // That second instance is N-FACTORY's cascade, and the cascade is the point: one
             // opaque layer blinds every other rule, which is why N-FACTORY is a hard FAIL.
+            // phase-⑫ render/wiring rules (2026-12-12, The-Softcap-Tree audit):
+            "N-TABSLOTROWS",   // defects.js layer zz: ["upgrades", [11, 12]] passes ids where the
+                               // renderer expects row numbers (row*10+col) — the list renders empty
+                               // while every other gate stays green
         ];
         const expectedWarns = [
             "M-END-PLACEHOLDER",
@@ -157,6 +161,23 @@ console.log("== test 2: fixture-bad must report every injected defect ==");
             "D-QLEDGER",       // fixture-bad has no design-brief.md — the ledger cannot be
                                // audited (models a game generated before the ledger law)
             "N-BUYABLEDEAD",   // layer a: buyable 11 consumed by nobody outside layer a
+            // phase-⑫ display & engine-API rules (2026-12-12, The Riemann Theorems Tree):
+            "N-TEXTSCI",       // layers.js layer z text shows "1e3"/"1e4" — scientific
+                               // notation in player-facing copy (the full-digits rule)
+            "N-LANGCHROME",    // defects.js declares window.chinesemode, but fixture-bad's
+                               // stock index.html end screen still hard-codes "Play Again"
+            // phase-⑫ render/wiring rules (2026-12-12, The-Softcap-Tree audit):
+            "N-PROMISEDEAD",   // defects.js layer zz upgrade 15 promises "Doubles zeta gain" with
+                               // no effect() and no consumer; layers m's 16 "Double/Triple …"
+                               // upgrades sit on a gainMult that returns 1 — text-only power
+            "N-MSDONE",        // defects.js layer zz milestone 0 shows "10 zeta points" but
+                               // done() fires at 50 — the label lies
+            "N-GRIDIDDOMAIN",  // defects.js layer zz achievements: id 0 sits at row 0/col 0,
+                               // unreachable for the grid loops
+            "N-REGDEAD",       // defects.js ZZ_GRANTS: g4 is in the registry but no key array —
+                               // counted as owned, applied by nothing (trap grant)
+            "N-MINCLAMP",      // defects.js layer zz update(): a currency accumulator .min(1e6) —
+                               // a hidden hard ceiling (Q3 "no hard caps" contradiction)
         ];
         ok(status === 1, "exit code 1 (FAILs present)", `status=${status}`);
         for (const rule of expectedFails)
@@ -221,6 +242,16 @@ console.log("== test 3b: template boot regression ==");
     const html = fs.readFileSync(path.join(ROOT, "template", "index.html"), "utf8");
     ok(!/<body[^>]*onload/.test(html), "template index.html does not boot from <body onload>");
     ok(/js\/technical\/loader\.js/.test(html), "template index.html still boots through js/technical/loader.js");
+    // The-Softcap-Tree (2026-11-22): setRowCol only honoured rows+cols when BOTH were preset,
+    // and derived cols from id%10 so a tail-zero id never rendered. The template now honours
+    // them individually, lifts cols to 10 for tail-zero ids, and iterates row 0.
+    const support = fs.readFileSync(path.join(ROOT, "template", "js", "technical", "layerSupport.js"), "utf8");
+    ok(/const c = up % 10/.test(support) && /c === 0 && Number\(up\) > 0/.test(support), "template setRowCol lifts cols to 10 for tail-zero ids");
+    ok(/upgrades\.rows !== undefined/.test(support), "template setRowCol honours an explicit rows/cols individually (no both-required guard)");
+    ok(/function rowRange\s*\(/.test(support), "template defines rowRange() so row 0 is iterable");
+    const comps = fs.readFileSync(path.join(ROOT, "template", "js", "components.js"), "utf8");
+    const rowRangeUse = (comps.match(/rowRange\(tmp\[layer\]\./g) || []).length;
+    ok(rowRangeUse >= 5, "template grid components iterate rowRange() (upgrades/buyables/clickables/challenges/achievements)", "found " + rowRangeUse);
 }
 
 // ---------------------------------------------------------------------------
