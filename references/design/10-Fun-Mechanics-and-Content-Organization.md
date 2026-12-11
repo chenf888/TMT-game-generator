@@ -53,8 +53,8 @@ every other layer*.
 ## §2 Effect variety taxonomy (kills "everything is ×n")
 
 Label every upgrade/milestone/buyable effect with one of these kinds while writing the brief's
-fun-density table. **K1 (flat mult) may not exceed ~40% of a layer's upgrades** (skill quota in
-`assets/fun-quota.json`). Real code from 8+ games:
+fun-density table. **K1 (flat mult) may not exceed ~40% of a layer's upgrades for medium/large
+blueprints and ~60% for small** (see `assets/fun-quota.json`). Real code from 8+ games:
 
 - **K1 flat mult** — `mult.times(2.5)`. Fine in moderation; thematically named ("Lakitu throws
   coins: 100x coin gain", Mario Maker 2 `coin` 23) so even flat upgrades feel situated.

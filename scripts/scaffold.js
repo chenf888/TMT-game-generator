@@ -250,7 +250,7 @@ function verifyPatchedModJs(content, opts, modId) {
         [`id:\\s*"${modId}"`, `modInfo.id = ${modId}`],
         [`name:\\s*"${opts.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`, "modInfo.name"],
         [`author:\\s*"${opts.author.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`, "modInfo.author"],
-        [`pointsName:\\s*"${opts.pointsName}"`, "modInfo.pointsName"],
+        [`pointsName:\\s*"${opts.pointsName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`, "modInfo.pointsName"],
         [/modFiles:\s*\[[^\]]*layers\.js[^\]]*tree\.js[^\]]*\]/.source, "modInfo.modFiles(layers.js+tree.js)"],
         [/offlineLimit\s*:\s*\d/.source, "modInfo.offlineLimit"],
         [/VERSION\s*=\s*\{[\s\S]*?num:\s*"0\.1"/.source, "VERSION.num"],

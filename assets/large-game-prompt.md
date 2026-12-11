@@ -171,7 +171,7 @@ being "buy the same thing with less".
 - This file's **style and scale requirements outrank the skill's default aesthetics**. The skill's
   gates (design-brief confirmation, per-layer static checks, load-time smoke test, pacing simulation,
   browser verification) **still run, without exception**.
-- A few of the skill's 89 static rules reason from template line numbers or the default structure.
+- A few of the skill's 107 static rules reason from template line numbers or the default structure.
   When your rebuild conflicts with one of them, **judge by the rule's intent — the accident it exists
   to prevent — not by its literal line number**, and list every conflict in the handoff with a note on
   why it does not apply here.

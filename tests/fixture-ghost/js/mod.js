@@ -1,5 +1,5 @@
-// fixture-good — minimal viable game per references/core/06 §1, plus a row-1 layer
-// and a guarded achievement backfill. Expected static_checks result: 0 FAIL, 0 WARN.
+// fixture-ghost — minimal viable game per references/core/06 §1, plus a row-1 layer
+// and a guarded achievement backfill. Expected static_checks result: N-GHOSTFIELD WARN.
 let modInfo = {
     name: "Fixture Ghost",
     id: "fixture-ghost-test-bbbbbb",

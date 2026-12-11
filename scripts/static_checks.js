@@ -114,8 +114,10 @@
  *                   because their power is wired into gainMult/gainExp/passiveGeneration instead;
  *                   only 2 of 1,156 layers do that wiring inside their own file. This is the
  *                   #1 way a generated TMT game runs perfectly and does nothing.
- *     D-LOCALWIRE  (WARN) a main layer with >=3 effect-bearing upgrades whose gainMult/gainExp/
- *                   passiveGeneration/update reference NONE of them
+ *     D-LOCALWIRE  (WARN) a main layer with >=3 effect-bearing upgrades whose production
+ *                   hooks reference NONE of them. The hook set is DERIVED from the layer
+ *                   (every top-level method minus display/lifecycle ones), so a refactor that
+ *                   moves the multipliers into zoneList() — or any new method — cannot blind it
  *     N-GHOSTFIELD (WARN) component keys the engine never reads: challenges{reward, repeatable,
  *                   canBypass, countTowardsCompletion}, milestones{persistent},
  *                   achievements{condition, secret}, layer{grids}. Grounded in the engine
@@ -270,6 +272,22 @@
  *                    hard ceiling, contradicting a "no hard caps" design
  *     N-REGDEAD      (WARN) a grant-registry key missing from every consumer key array —
  *                    counted as owned, applied by nothing (trap purchase)
+ *   Phase-⑬ reachability & bilingual rules (2026-12-12, The-Ouroboros-Tree feedback round —
+ *   every one of these shipped past all existing gates):
+ *     N-COMPREACH    (WARN) a component group defined on a layer whose custom tabFormat/
+ *                    microtabs never renders it (the ri-Pebbles bug: a buyable whose effect
+ *                    was wired into the root formula, with no tab anywhere to buy it)
+ *     N-LGARITY      (FAIL <2 args / WARN >2) lg() called with the wrong number of branches —
+ *                    a one-argument call returns undefined in EVERY language ("undefinedundefined")
+ *     N-LGDRIFT      (WARN) an lg() call whose zh and en branches state different numbers
+ *                    (a retune updated one branch only: 1e9 vs 2.5e9)
+ *     N-DECNATIVE    (FAIL) a native *, /, +, - applied to a variable declared as a
+ *                    Decimal — it becomes a plain NaN and the next .times() throws, but
+ *                    only once the branch is reached (The-Hundred-Days-Tree tuning.js:298
+ *                    `m = m * 1.03`, behind a milestone; found by smoke pass B)
+ *   (N-LGARITY/N-LGDRIFT run only when the game defines its own two-parameter lg();
+ *   games using plain ternaries are untouched. N-DECNATIVE measured 1 hit / 0 false
+ *   positives across 20 real games — the one hit was the shipped crash.)
  *   (N-HOTKEYDESC now reads object-form hotkeys too, and warns when an entry has no
  *   description at all; D-IMPLICITGLOBAL treats every engine-declared global as known.
  *   N-UNWIRED and N-PROMISEDEAD strip unlocked() bodies before matching consumers — an
@@ -352,8 +370,15 @@ const BPQ = (PROFILE_BP && FUN_QUOTA && FUN_QUOTA.byBlueprint && FUN_QUOTA.byBlu
 const TH = {
     effectMonoUpgradeFloor: TQ.effectMonoUpgradeFloor || 8,
     effectMonoK1Share: BPQ.maxK1SharePerLayer || TQ.effectMonoK1Share || 0.6,
-    microtabsWarn: BPQ.microtabsRequiredAtContentItems || TQ.microtabsWarnAtContentItems || 10,
-    microtabsFail: (BPQ.microtabsRequiredAtContentItems || TQ.microtabsWarnAtContentItems || 10) + 2,
+    // A smaller "required at" number is a STRICTER bar: a large game should warn
+    // no later than the global 10, not at 12–14. Take the minimum, not the
+    // blueprint value blindly (the old code raised the bar for big blueprints).
+    microtabsWarn: Math.min(
+        BPQ.microtabsRequiredAtContentItems || Infinity,
+        TQ.microtabsWarnAtContentItems || 10),
+    microtabsFail: Math.min(
+        BPQ.microtabsRequiredAtContentItems || Infinity,
+        TQ.microtabsWarnAtContentItems || 10) + 2,
     mechQuotaMinMainLayers: TQ.mechQuotaMinMainLayers || 4,
     effectShapeMinEffects: TQ.effectShapeMinEffects || 5,
     costSpanMinUpgrades: TQ.costSpanMinUpgrades || 8,
@@ -637,17 +662,17 @@ const CONTENT_COMPONENTS = new Set(
         }
         if (!e.name.endsWith(".js")) continue;
         const rec1 = loadRec(p);
-        const re1 = /\[\s*"([A-Za-z][A-Za-z-]*)"\s*\]/g;
+        const re1 = /\[\s*(["'])([A-Za-z][A-Za-z-]*)\1\s*\]/g;
         let m1;
         while ((m1 = re1.exec(rec1.clean))) {
             if (rec1.mask[m1.index] !== 0) continue;
-            if (!CONTENT_COMPONENTS.has(m1[1])) continue;
+            if (!CONTENT_COMPONENTS.has(m1[2])) continue;
             // `content: ["upgrades"]` is the whole content list — correct, and the only way
             // to give a microtab a single component. The bug is a 1-element array used as
             // an ITEM inside a list, e.g. tabFormat: ["main-display", ["upgrades"]].
             const before = rec1.clean.slice(Math.max(0, m1.index - 24), m1.index);
             if (/content\s*:\s*$/.test(before)) continue;
-            add(FAIL, "C-CONTENT1ELEM", p, m1.index, "content item [\"" + m1[1] + "\"] is a 1-element array — the engine renders NOTHING for it", "Use the bare string \"" + m1[1] + "\" or a 2/3-element array [\"" + m1[1] + "\", data] in tabFormat/microtab content.");
+            add(FAIL, "C-CONTENT1ELEM", p, m1.index, "content item [\"" + m1[2] + "\"] is a 1-element array — the engine renders NOTHING for it", "Use the bare string \"" + m1[2] + "\" or a 2/3-element array [\"" + m1[2] + "\", data] in tabFormat/microtab content.");
         }
     }
 })(jsDir);
@@ -772,6 +797,7 @@ for (const f of allModderCandidates) {
 // whole-file banned patterns (every modder file)
 // ---------------------------------------------------------------------------
 let minClampHits = 0;
+let decNativeHits = 0;
 for (const f of allModderCandidates) {
     const rec = loadRec(f);
     for (const m of codeMatches(rec.clean, rec.mask, /\.mod\s*\(/g))
@@ -799,8 +825,51 @@ for (const f of allModderCandidates) {
             `resource accumulator clamped with .min(${arg.slice(0, 40)}) — that is a HARD ceiling on a currency. If the design says "no hard caps" (Q3 / brief §8), this silently contradicts it and freezes every read of the value once reached.`,
             "Replace the clamp with a hyperbolic tail applied after the add: `if (v.gte(CAP)) v = CAP.times(v.div(CAP).pow(0.5))` — growth continues, compressed. Use pow 0.3 when the value feeds its own gain exponent.");
     }
+    // N-DECNATIVE — a native operator applied to a variable that was declared as a
+    // Decimal. `var m = new Decimal(1); … m = m * 1.03` turns m into a plain NaN and
+    // the next .times() throws — but only once that branch is reached. The-Hundred-
+    // Days-Tree shipped exactly this behind a milestone: every subject layer's
+    // getResetGain threw the moment the player earned 错题本 m2 (found by smoke pass B,
+    // 2026-12-12). C-NATIVEOPS watches player currency fields; this watches locals.
+    for (const dm of codeMatches(rec.clean, rec.mask, /\b(?:var|let|const)\s+([A-Za-z_$][\w$]*)\s*=\s*new\s+Decimal\s*\(/g)) {
+        const name = escapeRe(dm[1]);
+        // scan to the end of the enclosing function body
+        let depth = 0, end = rec.clean.length;
+        for (let i = dm.index; i < rec.clean.length; i++) {
+            if (rec.mask[i] !== 0) continue;
+            const c = rec.clean[i];
+            if (c === "{") depth++;
+            else if (c === "}" && --depth < 0) { end = i; break; }
+        }
+        const base = dm.index + dm[0].length;
+        // a re-declaration or a parameter of the same name starts a different variable —
+        // stop there rather than guess scopes
+        const shadow = codeMatches(rec.clean, rec.mask, new RegExp(
+            "\\b(?:(?:var|let|const|function|class)\\s+" + name + "\\b|[(,]\\s*" + name + "\\s*[,)=>]|\\b" + name + "\\s*=>)", "g"))
+            .find((s) => s.index >= base && s.index < end);
+        const limit = shadow ? shadow.index : end;
+        const ops = [
+            new RegExp("(?<![\\w$.])" + name + "\\s*[*/](?!=)", "g"),
+            new RegExp("(?<![\\w$.])" + name + "\\s*\\+(?![+=])", "g"),
+            new RegExp("(?<![\\w$.])" + name + "\\s*-(?![\\-=])", "g"),
+            new RegExp("(?<![*])[*]\\s*" + name + "\\b", "g"),
+            new RegExp("(?<![*\\w])/\\s+" + name + "\\b", "g"),
+            new RegExp("[\\w)\\]]\\s+[+-]\\s+" + name + "\\b", "g"),
+        ];
+        for (const re of ops) {
+            const hit = codeMatches(rec.clean, rec.mask, re).find((s) => s.index >= base && s.index < limit);
+            if (!hit) continue;
+            decNativeHits++;
+            const lineStart = rec.clean.lastIndexOf("\n", hit.index) + 1;
+            add(FAIL, "N-DECNATIVE", f, hit.index,
+                `"${dm[1]}" was declared as a Decimal but meets a native operator here: ${rec.clean.slice(lineStart, hit.index).trim().slice(-30)}${hit[0]}… — a native *, /, +, - on a Decimal yields a plain NaN, and the next .times()/.add() throws`,
+                "Use the Decimal method: `.times(x)`, `.div(x)`, `.add(x)`, `.sub(x)` (07 Part A 1).");
+            break;
+        }
+    }
 }
 if (!minClampHits) pass("N-MINCLAMP", "no resource accumulator is clamped with .min()");
+if (!decNativeHits) pass("N-DECNATIVE", "no Decimal-declared variable meets a native operator");
 
 // ---------------------------------------------------------------------------
 // layer-level checks
@@ -1266,6 +1335,195 @@ const contentByLayer = new Map();
             add(WARN, "D-MECHQUOTA", mainLayers[0].file, mainLayers[0].start, `game has ${mainLayers.length} main layers but zero ${quotaKeys.join("/")} anywhere — mechanic-variety floor (10 §5; seen in a real generated game: prestige was the only verb)`, "Add theme-fitting mechanics from handbook 10 §4 (M1/M2 challenges, M3/M4 clickable loops, M5 secondary currency).");
         if (updates === 0)
             add(WARN, "D-NOUPDATE", mainLayers[0].file, mainLayers[0].start, `game has ${mainLayers.length} main layers but no update() tick logic — nothing happens between prestiges (10 §5)`, "Add tick-driven behavior: secondary-currency production (M5), run/minigame resolution (M3), or bar charging (M4).");
+    }
+}
+
+// ---------------------------------------------------------------------------
+// N-COMPREACH — a component group defined on a layer that its custom layout never
+// renders. A layer with tabFormat/microtabs REPLACES the engine's default layout
+// (main-display / prestige-button / upgrades / milestones / buyables / clickables /
+// challenges / bars), so any group the custom layout omits is silently unreachable:
+// the player can see the unlock, buy nothing, and every gate stays green.
+// The Ouroboros round (2026-11-15, ri-Pebbles): ri had microtabs with Upgrades and
+// Milestones but no buyables tab — the Pebble buyable existed and its effect was wired
+// into the root formula, yet there was no button anywhere to buy it. D-MICROTABS only
+// asks "is there any layout?" and N-BUYABLEDEAD only asks "does anything consume it?".
+// ---------------------------------------------------------------------------
+{
+    // group key in the layer → content-item names the engine renders it under.
+    // Per-item components ("upgrade", "buyable", …) are valid too: a layer may render
+    // its collection one card at a time instead of the whole group.
+    const REACH_GROUPS = {
+        upgrades: ["upgrades", "upgrade"],
+        milestones: ["milestones", "milestone"],
+        challenges: ["challenges", "challenge"],
+        buyables: ["buyables", "buyable"],
+        clickables: ["clickables", "clickable"],
+        bars: ["bars", "bar"],
+        grids: ["grid"],
+    };
+    // A game may ship its own Vue components ("ex-buyable" in Celestial Incremental).
+    // The stock names are the only ones this checker can reason about: a layer that uses
+    // ANY other component name gets silence, not a guess.
+    const STOCK_ITEMS = new Set("main-display|prestige-button|resource-display|blank|raw-html|display-text|display-image|row|column|toggle|text-input|slider|drop-down|microtabs|bar|infobox|grid|tree|upgrades|milestones|challenges|achievements|buyables|clickables|upgrade-tree|buyable-tree|clickable-tree|layer-proxy|respec-button|master-button|sell-one|sell-all|upgrade|milestone|challenge|buyable|clickable|achievement|gridable|h-line|v-line".split("|"));
+    const PURCHASE_HELPER = {
+        upgrades: "buy(?:Max)?Upgrad(?:e|es)?",
+        buyables: "buy(?:Max)?Buyable|respecBuyables",
+        clickables: "clickClickable",
+        challenges: "startChallenge|enterChallenge|exitChallenge|completeChallenge|joinChallenge",
+    };
+    const modText = allModderCandidates.map((f) => loadRec(f).clean).join("\n");
+    let reachChecked = 0, reachHits = 0;
+    for (const L of layers) {
+        if (L.isSide || L.isUtility) continue;
+        const info = contentByLayer.get(L.id);
+        if (!info || !info.organized) continue; // default layout renders every group
+        const rec = fileRecs.get(L.file);
+        if (!rec) continue;
+        const body = L.code || "";
+        const bodyMask = rec.mask.subarray(L.start, L.end);
+        // Delegate rendering (embedLayer / layer-proxy) can legitimately move the group
+        // into another layer's tab — stay quiet rather than guess.
+        if (/\bembedLayer\s*:/.test(body) || /["'`]layer-proxy["'`]/.test(body)) continue;
+        // Only kebab-case names count: a custom component is registered as a tag
+        // ("ex-buyable", "style-row"), while a single word is a keep list such as
+        // ["unlocked", "milestones"] and says nothing about the layout.
+        const custom = codeMatches(body, bodyMask, /\[\s*(["'`])([a-z]+(?:-[a-z0-9]+)+)\1/g).some((m) => !STOCK_ITEMS.has(m[2]));
+        if (custom) continue;
+        for (const group of Object.keys(REACH_GROUPS)) {
+            const count = info.counts[group] || 0;
+            if (count <= 0) continue;
+            reachChecked++;
+            // A hand-written UI (raw-html buttons, a command box) buys through the same
+            // engine helpers the stock components use. If mod code calls one for this
+            // layer, the group has an entry point this checker cannot draw — stay quiet.
+            const helper = PURCHASE_HELPER[group];
+            if (helper && new RegExp("\\b" + helper + "\\s*\\(\\s*[\"']" + escapeRe(L.id) + "[\"']").test(modText)) continue;
+            const ref = REACH_GROUPS[group].some((item) =>
+                new RegExp("[\"'`]" + escapeRe(item) + "[\"'`]").test(body));
+            if (ref) continue;
+            reachHits++;
+            add(WARN, "N-COMPREACH", L.file, L.start,
+                `layer "${L.id}" defines ${count} ${group} but its custom tabFormat/microtabs never renders "${REACH_GROUPS[group][0]}" — the player can see them unlock and never use them`,
+                `Add a "${REACH_GROUPS[group][0]}" content item (or per-item ["${REACH_GROUPS[group][1] || REACH_GROUPS[group][0]}", id] cards) to some tab/microtab content, or drop the group (Ouroboros ri-Pebbles 2026-11-15).`);
+        }
+    }
+    if (!reachHits) pass("N-COMPREACH", "every defined component group is rendered by its layer's custom layout");
+}
+
+// ---------------------------------------------------------------------------
+// N-LGARITY / N-LGDRIFT — the T2 bilingual helper lg(cn, en)
+//
+// Two defect classes live in how the helper is CALLED, and neither throws anywhere a
+// gate can see it (display functions only run at render time):
+//   · arity — lg() with fewer than two arguments returns undefined in BOTH languages.
+//     The Ouroboros round (2026-11-15) shipped `lg("<br>根指数：^" + format(x) + lg(…))`
+//     and the Formula tab rendered "undefinedundefined"; static/smoke/sim were all green.
+//   · drift — the two branches state different numbers for the same mechanic. The same
+//     build had zh "1e9" where en still said "2.5e9" after a retune (B3).
+// Both rules run only when the game defines its own two-parameter lg() — a game using
+// plain `cond ? "中文" : "English"` ternaries is untouched.
+// ---------------------------------------------------------------------------
+function lgCallsIn(rec) {
+    const { clean, mask } = rec;
+    const calls = [];
+    const re = /\blg\s*\(/g;
+    let m;
+    while ((m = re.exec(clean))) {
+        if (mask[m.index] !== 0) continue;
+        const open = m.index + m[0].length - 1;
+        const close = matchBracket(clean, mask, open);
+        if (close < 0) continue;
+        const spans = [];
+        let depth = 0, start = open + 1;
+        for (let i = open + 1; i < close; i++) {
+            if (mask[i] !== 0) continue;
+            const c = clean[i];
+            if (c === "(" || c === "{" || c === "[") depth++;
+            else if (c === ")" || c === "}" || c === "]") depth--;
+            else if (c === "," && depth === 0) { spans.push([start, i]); start = i + 1; }
+        }
+        spans.push([start, close]);
+        calls.push({ idx: m.index, open, close, spans });
+    }
+    return calls;
+}
+
+// One argument that is a single string literal, or null (dynamic / concatenated /
+// template strings are skipped: their value is not knowable statically).
+function pureStringArg(clean, mask, from, to) {
+    let a = from, b = to;
+    while (a < b && /\s/.test(clean[a])) a++;
+    while (b > a && /\s/.test(clean[b - 1])) b--;
+    if (b - a < 2) return null;
+    const q = clean[a];
+    if (q !== '"' && q !== "'") return null;
+    if (clean[b - 1] !== q) return null;
+    for (let i = a + 1; i < b - 1; i++) if (mask[i] !== 1) return null;
+    return clean.slice(a + 1, b - 1);
+}
+
+// Mechanic-like numbers only: scientific notation and ×/÷/^ multipliers. Plain small
+// integers are skipped on purpose — "第 2 层" vs "layer two" is not a defect.
+// Both positions count: "÷1.4^级" (prefix) and "1.4^level" (base of a power), "2x" too.
+function driftTokens(text) {
+    const t = text
+        .replace(/<[^>]*>/g, " ")
+        .replace(/#[0-9a-fA-F]{3,8}\b/g, " ")
+        .replace(/&[a-zA-Z]+;/g, " ");
+    const out = new Set();
+    for (const m of t.matchAll(/\d+(?:\.\d+)?e[+-]?\d+/gi)) out.add(m[0].toLowerCase());
+    for (const m of t.matchAll(/[×x÷^]\s*(\d+(?:\.\d+)?)/g)) out.add(m[1]);
+    for (const m of t.matchAll(/(\d+(?:\.\d+)?)\s*\^/g)) out.add(m[1]);
+    for (const m of t.matchAll(/(\d+(?:\.\d+)?)\s*[x×](?![A-Za-z])/g)) out.add(m[1]);
+    return [...out].sort();
+}
+
+{
+    let lgDefined = false;
+    for (const f of allModderCandidates) {
+        const rec = loadRec(f);
+        for (const re of [/\bfunction\s+lg\s*\(([^)]*)\)/g, /\b(?:const|let|var)\s+lg\s*=\s*(?:function\s*)?\(([^)]*)\)/g]) {
+            let m;
+            while ((m = re.exec(rec.clean))) {
+                if (rec.mask[m.index] !== 0) continue;
+                if (m[1].split(",").filter((s) => s.trim()).length === 2) { lgDefined = true; break; }
+            }
+            if (lgDefined) break;
+        }
+        if (lgDefined) break;
+    }
+    if (lgDefined) {
+        let arityHits = 0, driftHits = 0;
+        for (const f of allModderCandidates) {
+            const rec = loadRec(f);
+            for (const call of lgCallsIn(rec)) {
+                const n = call.spans.length;
+                if (n !== 2) {
+                    arityHits++;
+                    add(n < 2 ? FAIL : WARN, "N-LGARITY", f, call.idx,
+                        `lg() called with ${n} argument${n === 1 ? "" : "s"} — the helper is lg(cn, en); a missing branch returns undefined in EVERY language (this is how "undefinedundefined" reached a Formula tab)`,
+                        'Pass both branches: lg("中文", "English"). When concatenating, build one sentence and call lg() once — never nest lg() inside another lg().');
+                    continue;
+                }
+                const a = pureStringArg(rec.clean, rec.mask, call.spans[0][0], call.spans[0][1]);
+                const b = pureStringArg(rec.clean, rec.mask, call.spans[1][0], call.spans[1][1]);
+                if (a == null || b == null) continue;
+                const ta = driftTokens(a), tb = driftTokens(b);
+                const bothHave = ta.length > 0 && tb.length > 0;
+                const onlyOneHas = (ta.length === 0) !== (tb.length === 0);
+                const sci = (arr) => arr.some((x) => /e[+-]?\d+$/.test(x));
+                const differs = bothHave && JSON.stringify(ta) !== JSON.stringify(tb);
+                const missingSci = onlyOneHas && (sci(ta) || sci(tb));
+                if (!differs && !missingSci) continue;
+                driftHits++;
+                add(WARN, "N-LGDRIFT", f, call.idx,
+                    `lg() branches state different numbers — zh [${ta.join(", ") || "—"}] vs en [${tb.join(", ") || "—"}] (a retune updated one branch only)`,
+                    "Update both branches to the same numbers; a number that only exists in one language is how 1e9 vs 2.5e9 shipped.");
+            }
+        }
+        if (!arityHits) pass("N-LGARITY", "every lg() call passes both language branches");
+        if (!driftHits) pass("N-LGDRIFT", "lg() branches state the same numbers");
     }
 }
 
@@ -1803,7 +2061,18 @@ function layerUpgradeSpans(rec, L, field) {
         for (const s of layerUpgradeSpans(rec, L, "milestones")) {
             const reqM = /requirementDescription[\s\S]{0,240}?["'`]([^"'`]*)["'`]/.exec(s.text);
             if (!reqM) continue;
-            const shownNum = reqM[1].match(/\d[\d,]*(?:\.\d+)?(?:[eE]\d+)?/);
+            // A translated requirement is `t("key", "fallback …")` or `t("key")`.
+            // The first literal is the KEY (e.g. "chat.ms0.r" — the "0" in it is
+            // not the displayed number), so never compare a dotted key against
+            // done(). Use the fallback text when present; otherwise the number
+            // lives in the language pack and is out of this checker's reach.
+            let label = reqM[1];
+            if (/^(?:[a-z][\w.-]*)$/i.test(label) && label.includes(".")) {
+                const tCall = /\bt\s*\(\s*["'][^"']*["']\s*,\s*["'`]([^"'`]*)["'`]/.exec(s.text.slice(s.text.indexOf("requirementDescription")));
+                if (!tCall) continue;                 // t("key") — text is in the language pack
+                label = tCall[1];
+            }
+            const shownNum = label.match(/\d[\d,]*(?:\.\d+)?(?:[eE]\d+)?/);
             const doneM = /\b(?:gte|greaterThanOrEqualTo)\s*\(\s*([0-9][0-9.]*(?:[eE][0-9]+)?)\s*\)|>=\s*([0-9][0-9.]*(?:[eE][0-9]+)?)/.exec(s.text);
             if (!shownNum || !doneM) continue; // dynamic text / non-literal threshold — skip
             const shown = Number(shownNum[0].replace(/,/g, ""));
@@ -1918,11 +2187,48 @@ function layerUpgradeSpans(rec, L, field) {
     if (!hits) pass("N-REGDEAD", "every grant-registry key appears in a consumer key list");
 }
 
+// Method names defined at the TOP LEVEL of one addLayer object (depth 1 from the
+// object's own opening brace). Method shorthand `gainMult() {}` and property forms
+// `gainMult: function () {}` / `gainMult: () => …` both count.
+// This is what keeps D-LOCALWIRE from going blind when a refactor moves wiring into a
+// hook nobody hardcoded: the Ouroboros round (2026-11-15) moved every multiplier into
+// zoneList() and the hardcoded hook list produced 6 false positives until "zoneList"
+// was added by hand. Deriving the set from the source ends that maintenance loop.
+function layerMethodNames(rec, L) {
+    const names = new Set();
+    const objStart = rec.clean.indexOf("{", L.start);
+    if (objStart < 0 || objStart >= L.end) return names;
+    const re = /^([A-Za-z_$][\w$]*)\s*(?:\([^)]*\)\s*\{|:\s*(?:function\b|\(|async\b|[A-Za-z_$][\w$]*\s*=>))/;
+    let depth = 0;
+    for (let i = objStart; i < L.end; i++) {
+        if (rec.mask[i] !== 0) continue;
+        const c = rec.clean[i];
+        if (c === "{" || c === "[" || c === "(") { depth++; continue; }
+        if (c === "}" || c === "]" || c === ")") { depth--; continue; }
+        if (depth !== 1 || !/[A-Za-z_$]/.test(c)) continue;
+        if (/[\w$]/.test(rec.clean[i - 1] || "")) continue;
+        const m = re.exec(rec.clean.slice(i, i + 120));
+        if (!m) continue;
+        names.add(m[1]);
+        i += m[1].length - 1;
+    }
+    return names;
+}
+
 // D-LOCALWIRE — a main layer whose own upgrades never touch its own production.
 // Real games usually DO wire at least one (cost ≤0 guidance: the layer's upgrades are
 // the player's main lever on that layer). WARN only — cross-layer-only boosts are a
 // legitimate (if unusual) design.
 {
+    // Presentation/lifecycle methods are not production wiring: an upgrade id mentioned
+    // only in a tooltip, a reset description or another upgrade's unlocked() gate does
+    // not make the upgrade do anything.
+    const NON_PRODUCTION = new Set([
+        "display", "effectDescription", "description", "title", "tooltip",
+        "requirementDescription", "rewardDescription", "resetDescription",
+        "prestigeButtonText", "startData", "doReset", "onPrestige", "onExit",
+        "onEnter", "style", "effect", "unlocked", "layerShown", "canReset",
+    ]);
     let flagged = 0;
     for (const L of layers) {
         if (L.isSide || L.isUtility) continue;
@@ -1931,15 +2237,16 @@ function layerUpgradeSpans(rec, L, field) {
         const ups = layerUpgradeSpans(rec, L, "upgrades");
         const withEffect = ups.filter((s) => /(^|[{,])\s*effect\s*\(/.test(s.text));
         if (withEffect.length < TH.localWireMinEffects) continue;
-        const hookSrc = ["gainMult", "gainExp", "passiveGeneration", "update", "zoneList"]
+        const derived = [...layerMethodNames(rec, L)].filter((kw) => !NON_PRODUCTION.has(kw));
+        const hookSrc = [...new Set(["gainMult", "gainExp", "passiveGeneration", "update", "zoneList", ...derived])]
             .map((kw) => { const m = L.code.match(new RegExp("\\b" + kw + "\\s*\\(")); return m ? functionBody(L.code, m.index) || "" : ""; })
             .join("\n");
         const wired = withEffect.filter((s) => new RegExp("(?<![\\w$])" + String(s.key) + "(?![\\w$])").test(hookSrc));
         if (wired.length === 0) {
             flagged++;
             add(WARN, "D-LOCALWIRE", L.file, L.start,
-                `layer "${L.id}" has ${withEffect.length} effect()-bearing upgrades but its gainMult/gainExp/passiveGeneration/update reference NONE of them — the layer's upgrades do nothing for the layer they live in`,
-                "Wire at least one: `if (hasUpgrade(\"" + L.id + "\", 11)) ret = ret.times(2)` in gainMult(). If the boosts are deliberately all cross-layer, note that in the brief.");
+                `layer "${L.id}" has ${withEffect.length} effect()-bearing upgrades but its production hooks (${[...new Set(["gainMult", "gainExp", "passiveGeneration", "update", "zoneList", ...derived])].join("/")}) reference NONE of them — the layer's upgrades do nothing for the layer they live in`,
+                "Wire at least one: `if (hasUpgrade(\"" + L.id + "\", 11)) ret = ret.times(2)` in gainMult() (or in whatever method now owns the multipliers). If the boosts are deliberately all cross-layer, note that in the brief.");
         }
     }
     if (flagged === 0) pass("D-LOCALWIRE", "main layers wire at least one of their own upgrades into production");
@@ -2254,12 +2561,25 @@ function layerUpgradeSpans(rec, L, field) {
             hotkeys++;
             // description may be a literal, a method or a getter — collect its literals
             let descText = null;
+            let translatedKey = false;
             const dm = body.match(/\b(?:get\s+)?(?:desc|description)\b/);
             if (dm) {
                 const after = body.slice(dm.index);
                 const afterMask = bodyMask.slice(dm.index);
-                descText = stringLiterals({ src: after, mask: afterMask }, 0, after.length).join(" ");
+                // A bilingual description is `t("ui.hotkey", "X: do it")`. The first
+                // literal is the translation KEY, not player-facing text; comparing
+                // the hotkey letter against it warns on every translated game.
+                // Use the fallback literal, or skip when there is none (text lives
+                // in the language pack and cannot be checked here).
+                const tc = /\bt\s*\(\s*["']([^"']*)["']\s*(?:,\s*["'`]([^"'`]*)["'`])?/.exec(after);
+                if (tc && tc.index < 60) {
+                    translatedKey = true;
+                    descText = tc[2] || null;
+                } else {
+                    descText = stringLiterals({ src: after, mask: afterMask }, 0, after.length).join(" ");
+                }
             }
+            if (translatedKey && descText === null) continue; // t("key") — text is in the language pack
             if (descText === null) {
                 add(WARN, "N-HOTKEYDESC", L.file, L.start + open + e.idx,
                     `layer "${L.id}" hotkey "${e.key}" has no description/desc — the info tab prints hotkeys[key].description from the raw definition object, so the player sees a blank line and never learns the binding`,
@@ -3201,7 +3521,10 @@ const ID_COLLECTIONS = ["upgrades", "buyables", "milestones", "challenges", "ach
         add(WARN, "D-QLEDGER", briefPath, null, "no design-brief.md in the game folder — the question ledger cannot be audited (games generated before this rule may keep their brief elsewhere; new games must write it into the game folder per SKILL.md Stage 2)", "Copy assets/design-brief-template.md into the game folder as design-brief.md and fill the §2 ledger for every question ID — every answer comes from the user, never from inference.");
     } else {
         const src = fs.readFileSync(briefPath, "utf8");
-        const rowRe = /^\|\s*(S0|Q[1-8]b?)\s*\|([^|]*)\|([^|]*)\|/gm;
+        // Q4B is written with an uppercase B in the brief template. Match both
+        // cases and canonicalise below so a correctly filled ledger is not
+        // reported as "Q4B: no ledger row" forever (D-QLEDGER false positive).
+        const rowRe = /^\|\s*(S0|Q[1-8]B?)\s*\|([^|]*)\|([^|]*)\|/gmi;
         const ledger = new Map();
         let m;
         while ((m = rowRe.exec(src))) ledger.set(m[1].toUpperCase(), m[3].trim());

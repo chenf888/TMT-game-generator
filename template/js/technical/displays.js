@@ -116,7 +116,7 @@ function constructBarStyle(layer, id) {
 		case LEFT:
 			style.fillDims['clip-path'] = 'inset(0% 0% 0% ' + tempProgress + '%)'
 			break;
-		case DEFAULT:
+		default:
 			style.fillDims['clip-path'] = 'inset(0% 50% 0% 0%)'
 	}
 

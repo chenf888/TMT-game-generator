@@ -150,7 +150,7 @@ function constructParticleStyle(particle){
         height: particle.height + 'px',
         transform: "rotate(" + particle.angle + "deg)",
         opacity: getOpacity(particle),
-        "pointer-events": (particle.onClick || particle.onHover) ? 'auto' : 'none',
+        "pointer-events": (particle.onClick || particle.onMouseEnter || particle.onMouseLeave || particle.onHover) ? 'auto' : 'none',
     }
     if (particle.color) {
         style["background-color"] = particle.color

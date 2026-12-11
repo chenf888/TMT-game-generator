@@ -423,6 +423,9 @@ function doPopup(type = "none", text = "This is a test popup.", title = "", time
 			popupTitle = "Challenge Complete";
 			popupType = "challenge-popup"
 			break;
+		case "milestone":
+			popupType = "milestone-popup"
+			break;
 		default:
 			popupTitle = "Something Happened?";
 			popupType = "default-popup"

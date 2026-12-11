@@ -59,8 +59,16 @@ const files = fs.readdirSync(langDir).filter((f) => f.endsWith(".js")).sort();
 // ---- load the text layer ---------------------------------------------------
 const ctx = { LANG_PHRASES: [], LANG_PACKS: {}, LANG_MODES: [], console: { log() {}, warn() {}, error() {} } };
 vm.createContext(ctx);
+// Top-level `const`/`let` bindings do NOT become properties of a vm context object,
+// only `var` and implicit globals do. A rule file that declares its table with
+// `const LANG_PHRASES = [...]` would leave ctx.LANG_PHRASES at its initial value and
+// make this checker silently pass every defect. Export the names explicitly after
+// evaluation so either declaration style is seen (handbook 15 §2 mandates neither).
+const EXPORT_NAMES = ["LANG_PHRASES", "LANG_PACKS", "LANG_MODES"];
+const exportTail = "\n;" + EXPORT_NAMES.map((n) =>
+    `if (typeof ${n} !== "undefined") globalThis.${n} = ${n}`).join("; ") + "\n";
 for (const f of files) {
-    try { vm.runInContext(fs.readFileSync(path.join(langDir, f), "utf8"), ctx, { filename: f }); }
+    try { vm.runInContext(fs.readFileSync(path.join(langDir, f), "utf8") + exportTail, ctx, { filename: f }); }
     catch (e) { add("FAIL", "I-LOAD", f + " threw while loading: " + e.message); }
 }
 const rows = Array.isArray(ctx.LANG_PHRASES) ? ctx.LANG_PHRASES : [];
@@ -143,18 +151,22 @@ if (packCodes.length > 1) {
         if (extra.length) add("WARN", "I-PARITY", `pack "${code}" has ${extra.length} key(s) that pack "${ref}" lacks: ${extra.slice(0, 5).join(", ")}${extra.length > 5 ? ", …" : ""}`);
     }
 }
-// a key the game asks for must exist in the pool OR in every pack
+// A key the game asks for must exist in the pool OR in every pack.
+// (The no-pack WARN below covers the case where there is no text layer at all —
+// keep it else-only so a key already FAILed above is not reported twice.)
 for (const [k, src] of used) {
     const inPool = byKey.has(k);
     const inPacks = packCodes.filter((c) => k in packs[c]);
-    if (isDynPrefix(k)) continue;   // t("prefix" + i) — the family's rows are checked below
-    if (!inPool && inPacks.length === 0)
-        add("FAIL", "I-MISSING", `t("${k}") in ${src} has no pool row and no pack entry — it silently renders its English literal in every language mode`);
+    if (isDynPrefix(k)) continue;   // t("prefix" + i) — the family of rows is checked below
+    if (!inPool && inPacks.length === 0) {
+        if (!packCodes.length)
+            add("WARN", "I-MISSING", `t("${k}") in ${src} is used but there is no text layer at all — no pool row and no pack provides it; the English literal is always shown`);
+        else
+            add("FAIL", "I-MISSING", `t("${k}") in ${src} has no pool row and no pack entry — it silently falls back to its English literal and is NEVER translated, with no visible symptom`);
+    }
     else if (!inPool && inPacks.length < packCodes.length)
         add("WARN", "I-PARITY", `t("${k}") in ${src} exists in only ${inPacks.length}/${packCodes.length} pack(s)`);
 }
-for (const k of usedKeys) if (!byKey.has(k) && !packCodes.length && !isDynPrefix(k))
-    add("WARN", "I-MISSING", `t("${k}") is used but no pool row exists and there are no packs`);
 for (const pre of dynamicPrefixes) {
     const family = rows.filter((r) => r[0] && r[0].startsWith(pre));
     if (family.length === 0)

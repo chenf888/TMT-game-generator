@@ -47,6 +47,10 @@ const isScratch = (name) => name.startsWith(".tmp-");
 
 const args = process.argv.slice(2);
 const outIdx = args.indexOf("--out");
+if (outIdx >= 0 && (!args[outIdx + 1] || args[outIdx + 1].startsWith("--"))) {
+    console.error("usage: node pack.js [--out <directory>] [--force]");
+    process.exit(2);
+}
 const outRoot = outIdx >= 0 ? path.resolve(args[outIdx + 1]) : path.join(path.dirname(SKILL_ROOT), "dist");
 const force = args.includes("--force");
 

@@ -115,7 +115,9 @@ function topLevelKeys(rec, openIdx) {
             }
         }
     }
-    return keys;
+    // A repeated `id:` key is one component in JS (the last write wins), not several —
+    // count it once so the census matches what the engine actually sees.
+    return [...new Set(keys)];
 }
 
 // --- collect files ---------------------------------------------------------------------

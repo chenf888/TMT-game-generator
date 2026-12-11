@@ -224,7 +224,7 @@ function loadOptions() {
 		options = Object.assign(getStartOptions(), JSON.parse(decodeURIComponent(escape(atob(get2)))));
 	else 
 		options = getStartOptions()
-	if (themes.indexOf(options.theme) < 0) theme = "default"
+	if (themes.indexOf(options.theme) < 0) options.theme = themes[0]
 	fixData(options, getStartOptions())
 
 }
@@ -261,7 +261,7 @@ function NaNcheck(data) {
 }
 function exportSave() {
 	//if (NaNalert) return
-	let str = btoa(JSON.stringify(player));
+	let str = btoa(unescape(encodeURIComponent(JSON.stringify(player))));
 
 	const el = document.createElement("textarea");
 	el.value = str;
@@ -275,14 +275,14 @@ function importSave(imported = undefined, forced = false) {
 	if (imported === undefined)
 		imported = prompt(L("在此粘贴存档", "Paste your save here"));
 	try {
-		tempPlr = Object.assign(getStartPlayer(), JSON.parse(atob(imported)));
+		tempPlr = Object.assign(getStartPlayer(), JSON.parse(decodeURIComponent(escape(atob(imported)))));
 		if (tempPlr.versionType != getModID() && !forced && !confirm(L("这份存档属于另一个模组！确定要导入吗？", "This save appears to be for a different mod! Are you sure you want to import?"))) // Wrong save (use "Forced" to force it to accept.)
 			return;
 		player = tempPlr;
 		player.versionType = getModID();
 		fixSave();
 		versionCheck();
-		NaNcheck(save)
+		NaNcheck(player)
 		save();
 		window.location.reload();
 	} catch (e) {

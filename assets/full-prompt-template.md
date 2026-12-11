@@ -1,7 +1,7 @@
 # TMT Game Generation · Full-Prompt Template
 
 > **What this is**: a single form that states the game once and completely. TMT-Skill's default entry
-> is "one conversation, nine questions", which suits lightweight requests; this template is the
+> is "one conversation, a structured interview" (see the question ledger in §A), which suits lightweight requests; this template is the
 > **alternative entry** — you write the full specification yourself, the agent skips the question-by-
 > question interview and goes straight to the confirmation gate, and the game ships with chaptered
 > content, signature mechanics and a story skeleton from the first line instead of a skeleton squeezed
@@ -43,7 +43,7 @@
 | Q3 | Natural ceilings: `hard` (e.g. an exam capped at 150) / `unbounded` / `mixed` (per currency) | __ |
 | Q4 | Pacing: `idle` / `active` / `balanced` | __ |
 | Q4b | Core interaction (what the player **does**): `passive-prestige` / `active-click` / `active-tick` / `board-minigame` | __ (writing it locks it; leave blank and the agent runs `classify.js` for a proposal) |
-| Q4b+ | Modifier multi-select: `score-attack` / `minigame` / `boss-rush` / `gacha` / `casino` / `story` / `challenges` / `caps` (the agent lists any unmet dependency and waits) | __ |
+| Q4b+ | Modifier multi-select (10 in the registry): `sim` (custom simulation layer, also a hard dependency for `score-attack`/`boss-rush`) / `board` (grid board, structural) / `challenges` (structural) / `caps` (structural) / `score-attack` / `minigame` / `boss-rush` / `gacha` / `casino` / `story` (the agent lists any unmet dependency and waits) | __ |
 | Q5 | Side content: `full` (challenges + achievements + a story side layer) / `standard` (challenges + achievements) / `light` (achievements only) | __ |
 | Q6 | Automation and walls: `full-auto, no long walls` (8-step ladder) / `classic` (4–6 steps, mid wall ≤30 min) / `speedrun` (walls <5 min) | __ |
 | Q7 | Language: `T1` single / `T2` two-way toggle (**default language?**) / `T3` multi-language pack / `T4` mixed | __ |

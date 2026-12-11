@@ -63,6 +63,39 @@ self-contained — no external file needed):
 The static rule **N-LANGTOGGLE** warns when a language mode is declared but the options-tab has
 no language control — that is the floating-button anti-pattern.
 
+### The `lg(cn, en)` helper (recommended at T2)
+
+A ternary is a legal T2 shape, but a two-argument helper is the better default once a game has
+more than a handful of strings — it reads as a *pair*, it is searchable, and both branches can be
+checked mechanically:
+
+```js
+// T2 bilingual helper. English default: player.chinesemode starts false.
+function lg(cn, en) { return player.chinesemode ? cn : en }
+
+// use — always inside the function that renders (the same rule as ternaries)
+title() { return lg("初响", "First Chime") },
+description() { return lg("微响产量 ×2。", "Hum gain ×2.") },
+```
+
+Three rules, each one a defect that shipped in a real build:
+
+1. **Exactly two arguments, always.** A call with one argument returns `undefined` in *every*
+   language — The-Ouroboros-Tree's Formula tab rendered `undefinedundefined` (2026-11-15) while
+   static checks, smoke and the simulator were all green, because display functions only run at
+   render time. When a sentence needs a number, compute it once and put it in both branches; never
+   nest an `lg()` inside another `lg()`'s argument list (that nesting is how the one-argument
+   shape is born).
+2. **Both branches carry the same numbers.** A retune that edits one language only is how the same
+   build shipped `1e9` in Chinese and `2.5e9` in English. Prefer `const n = format(x)` then
+   `lg("成本 " + n, "Cost: " + n)` over repeating literals.
+3. **Functions, not module-scope values** — identical to the ternary rule above.
+
+The static rules **N-LGARITY** (FAIL when fewer than two arguments, WARN when more) and
+**N-LGDRIFT** (WARN when the two string-literal branches state different ×/÷/^/scientific numbers)
+enforce 1 and 2. Both run only when the game defines its own two-parameter `lg()`, so a game
+written with plain ternaries is untouched.
+
 ---
 
 ## §2 The `js/lang/` convention (T3/T4)
@@ -215,3 +248,6 @@ These are not translation problems but readability ones, and they are rules at T
       endonyms, 0 parity gaps, 0 suspicious tokens.
 - [ ] Numbers in translated strings go through `format()`; no locale-specific separators are
       baked into a translation.
+- [ ] T2 with the `lg(cn, en)` helper: every call passes exactly two arguments, none nests an
+      `lg()` inside another, and both literal branches state the same numbers (`N-LGARITY`,
+      `N-LGDRIFT`).

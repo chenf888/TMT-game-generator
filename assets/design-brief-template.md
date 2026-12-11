@@ -11,7 +11,7 @@
 | Game name | |
 | Author | |
 | Points name (`modInfo.pointsName`) | |
-| Language mode (interview Q7) | English only / Chinese only / Bilingual (P17 ternaries) |
+| Language mode (interview Q7) | T1 single language / T2 two languages one toggle (P17) / T3 several languages with `js/lang/` / T4 mixed |
 | Default language (bilingual+ only, Q7) | English / Chinese — the toggle's initial value; flipping it later rewrites every player's saved preference |
 | One-line pitch | |
 
@@ -95,10 +95,11 @@ Rules the table must obey (Stage-2 self-check):
 ### 4.1 Fun density table (handbook 10 §2/§5 — per layer)
 
 Effect kinds: K1 flat mult / K2 self-shape / K3 cross-resource / K4 meta-effect (^ other effects)
-/ K5 cap & formula play / K6 conditional / K7 unlock / K8 production. **K1 ≤ quota
-(`assets/fun-quota.json`), ≥3 distinct non-K1 kinds per layer, K7 excluded from the K1 count.**
+/ K5 cap & formula play / K6 conditional / K7 unlock / K8 production / K9 state/duration effect.
+**K1 ≤ quota (`assets/fun-quota.json`), ≥3 distinct non-K1 kinds per layer, K7 excluded from the
+K1 count (K9 counts as non-K1; its payout must target a resource or named mechanic).**
 
-| id | content items (U+M+C+B+click+bars) | effect-kind plan (which upgrades are K2/K3/K4/K5/K7/K8) | organization (tabFormat sections / microtabs tabs) | mechanics used here (M1–M10) |
+| id | content items (U+M+C+B+click+bars) | effect-kind plan (which upgrades are K2/K3/K4/K5/K7/K8/K9) | organization (tabFormat sections / microtabs tabs) | mechanics used here (M1–M10) |
 |---|---|---|---|---|
 | p | | e.g. u12=K2 pow(0.5), u13=K3 from b, u15=K7 unlock, b11=K4 ^1.1 | tab: main/button/ctx; microtabs: Upgrades \| Milestones | M5 secondary currency |
 
@@ -115,6 +116,7 @@ Effect kinds: K1 flat mult / K2 self-shape / K3 cross-resource / K4 meta-effect 
 | Shop/meta layer (M8) | | |
 | Custom-type ritual layer (M7) | | |
 | Story presentation (own microtab/infobox, unlock-gated) | | |
+| Endgame verb (M19–M21) | | list |
 
 ## 5. Tree sketch (ASCII)
 

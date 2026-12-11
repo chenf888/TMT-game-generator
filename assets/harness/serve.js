@@ -30,10 +30,13 @@ const MIME = {
 };
 
 http.createServer((req, res) => {
-    let urlPath = decodeURIComponent(req.url.split("?")[0]);
+    let urlPath;
+    try { urlPath = decodeURIComponent(req.url.split("?")[0]); }
+    catch (e) { res.writeHead(400); return res.end("bad request"); }
     if (urlPath === "/") urlPath = "/index.html";
     const file = path.normalize(path.join(root, urlPath));
-    if (!file.startsWith(root)) { res.writeHead(403); return res.end(); }
+    const rel = path.relative(root, file);
+    if (rel.startsWith("..") || path.isAbsolute(rel)) { res.writeHead(403); return res.end(); }
     fs.readFile(file, (err, data) => {
         if (err) { res.writeHead(404); return res.end("not found"); }
         res.writeHead(200, {

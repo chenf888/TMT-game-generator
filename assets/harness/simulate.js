@@ -325,10 +325,38 @@ const VENDOR = /\/vue(\.min)?\.js$/;
 const push = (f) => { if (f && !files.includes(f) && !ENGINE.test(f) && !/tree\.js$/.test(f) && !VENDOR.test(f)) files.push(f); };
 htmlScripts.filter((f) => /\/lang\//.test(f)).forEach(push);
 push("js/mod.js"); modFiles.forEach(push); htmlScripts.forEach(push);
+/* const/let -> var so eval'd mod code can be replayed, but never inside a string or a
+ * comment (a literal like "let x" must stay intact). Mask with a tiny state machine,
+ * then rewrite only unmasked matches; "var " has no newline so line counts stay 1:1. */
+function constToVar(src) {
+    const mask = new Uint8Array(src.length);
+    let i = 0, inS = null, inL = false, inB = false;
+    while (i < src.length) {
+        const c = src[i], n = src[i + 1];
+        if (inL) { if (c === "\n") inL = false; mask[i] = 1; i++; continue; }
+        if (inB) { mask[i] = 1; if (c === "*" && n === "/") { mask[i + 1] = 1; inB = false; i += 2; continue; } i++; continue; }
+        if (inS) {
+            mask[i] = 1;
+            if (c === "\\") { mask[i + 1] = 1; i += 2; continue; }
+            if (c === inS) inS = null;
+            i++; continue;
+        }
+        if (c === "/" && n === "/") { inL = true; mask[i] = 1; i++; continue; }
+        if (c === "/" && n === "*") { inB = true; mask[i] = 1; i++; continue; }
+        if (c === '"' || c === "'" || c === "`") { inS = c; mask[i] = 1; i++; continue; }
+        i++;
+    }
+    return src.replace(/\b(?:const|let)\s+(?=[A-Za-z_$])/g, (m, off) => mask[off] ? m : "var ");
+}
 for (const f of files) {
     const p = path.join(game, f);
     if (!fs.existsSync(p)) continue;
-    const code = fs.readFileSync(p, "utf8").replace(/\b(?:const|let)\s+(?=[A-Za-z_$])/g, "var ");
+    const code = constToVar(fs.readFileSync(p, "utf8"))
+        // Name the eval'd file so a stack trace reads "js/layers2.js:39" instead of
+        // "eval <anonymous>:39:63". The const→var pass keeps line count, so the line
+        // number maps 1:1 onto the file. (Ouroboros R4, 2026-11-15: the crash that
+        // stopped the simulator took a manual line-number match to locate.)
+        + "\n//# sourceURL=" + f + "\n";
     try { (0, eval)(code); } catch (e) { console.error(f + " threw at load: " + e.message); process.exit(2); }
 }
 
@@ -733,7 +761,7 @@ const tick = () => {
     if (TRACE_EVERY > 0 && t % TRACE_EVERY < STEP) {
         const cells = layerOrder.map((id) => id + "=" + global.format(player[id].points) +
             (isPrestige(id) ? "/" + global.format(gainOf(id)) : "")).join(" ");
-        LOG("  t=" + t.toFixed(0) + "s  " + LAYERS[layerOrder[0]].baseResource() + "=" +
+        LOG("  t=" + t.toFixed(0) + "s  " + String(LAYERS[layerOrder[0]].baseResource ?? "") + "=" +
             global.format(player.points) + " @" + global.format(gen || new Decimal(0)) + "/s   " + cells);
     }
 };

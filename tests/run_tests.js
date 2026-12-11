@@ -6,6 +6,8 @@
  *   2. fixture-bad  : every injected defect must be caught by its tagged rule.
  *   3. scaffold     : scaffold.js must produce a fresh game that passes static_checks
  *                     with 0 FAIL (the template placeholder endgame WARN is allowed).
+ *   3b. template boot: in-order loader wiring and row/col component iteration must
+ *                      hold (regressions for the async-loader and blank-grid incidents).
  *   4. fixture-ghost: unread engine fields must be flagged, valid ones must not.
  *   5. types.test.js: the game-type layer — classify.js routing, the registry contract,
  *                     and the T-* type rules (run as a child process so its assertions
@@ -13,6 +15,8 @@
  *   6. docs         : SKILL.md's Stage-2 self-check table and the brief template's §9 must
  *                     list the same checks, the header must state the real count, and every
  *                     "brief §N" pointer must resolve inside the template.
+ *   6b. reachability: fixture-reach must trip the N-COMPREACH/N-LGARITY/N-LGDRIFT rules,
+ *                     and fixture-maxgate must be caught by smoke.js and static_checks.
  *
  * Usage: node tests/run_tests.js
  */
@@ -109,10 +113,11 @@ console.log("== test 2: fixture-bad must report every injected defect ==");
             "D-DIFFNUM",       // layers.js layer c: update() calls diff.times() on the raw
                                // NUMERIC diff the engine passes (game.js:353) — the sim
                                // passing a Decimal is exactly what masked this crash class
-            // D-STARTDATA appears twice on purpose — layers.js layer "a" lacks `unlocked`, and
-            // defects.js layer "q" has no startData AT ALL because it lives inside the factory.
-            // That second instance is N-FACTORY's cascade, and the cascade is the point: one
-            // opaque layer blinds every other rule, which is why N-FACTORY is a hard FAIL.
+            // D-STARTDATA appears three times on purpose — layers.js layers "a" and "e" lack
+            // `unlocked`/startData, and defects.js layer "q" has no startData AT ALL because it
+            // lives inside the factory. That third instance is N-FACTORY's cascade, and the
+            // cascade is the point: one opaque layer blinds every other rule, which is why
+            // N-FACTORY is a hard FAIL.
             // phase-⑫ render/wiring rules (2026-12-12, The-Softcap-Tree audit):
             "N-TABSLOTROWS",   // defects.js layer zz: ["upgrades", [11, 12]] passes ids where the
                                // renderer expects row numbers (row*10+col) — the list renders empty
@@ -178,6 +183,9 @@ console.log("== test 2: fixture-bad must report every injected defect ==");
                                // counted as owned, applied by nothing (trap grant)
             "N-MINCLAMP",      // defects.js layer zz update(): a currency accumulator .min(1e6) —
                                // a hidden hard ceiling (Q3 "no hard caps" contradiction)
+            // phase-⑬ reachability rule (2026-12-12, The-Ouroboros-Tree feedback round):
+            "N-COMPREACH",     // layers.js layer c: its custom tabFormat renders upgrades but
+                               // never "milestones" — the milestone list is unreachable in the UI
         ];
         ok(status === 1, "exit code 1 (FAILs present)", `status=${status}`);
         for (const rule of expectedFails)
@@ -333,6 +341,39 @@ console.log("== test 6: documentation consistency (self-check table vs brief tem
     ok(unresolved.length === 0,
         `every brief § reference resolves (template has §1–§${maxSection})`,
         "unresolved: " + unresolved.map((n) => "§" + n).join(", ") + " — SKILL.md once sent browser fixes to a nonexistent §14");
+}
+
+// ---------------------------------------------------------------------------
+console.log("\n== test 6b: reachability & bilingual fixture (Phase-⑬ rules) ==");
+{
+    // The three rules added for The-Ouroboros-Tree's feedback round (2026-11-15 →
+    // landed 2026-12-12): a component group a custom layout never renders, a
+    // one-argument lg() call, and zh/en number drift. fixture-reach is their
+    // positive control — each defect must be caught by its tagged rule.
+    const dir = path.join(ROOT, "tests", "fixture-reach");
+    const { parsed, stderr } = runChecks(dir);
+    if (!parsed) ok(false, "fixture-reach: static_checks produced JSON", stderr || "");
+    else {
+        const byRule = {};
+        for (const f of parsed.findings) (byRule[f.rule] = byRule[f.rule] || []).push(f);
+        ok((byRule["N-COMPREACH"] || []).some((f) => f.level === "WARN"), "N-COMPREACH WARN reported (unreachable buyables)");
+        ok((byRule["N-LGARITY"] || []).some((f) => f.level === "FAIL"), "N-LGARITY FAIL reported (one-argument lg call)");
+        ok((byRule["N-LGDRIFT"] || []).some((f) => f.level === "WARN"), "N-LGDRIFT WARN reported (zh/en number drift)");
+    }
+
+    // The harness twin of the same round: a crash behind a hasUpgrade() gate and a NaN
+    // inside an effect() body are both invisible to a fresh save. fixture-maxgate is
+    // smoke-only (it never goes through static_checks).
+    const h = spawnSync(process.execPath, [path.join(ROOT, "assets", "harness", "smoke.js"), path.join(ROOT, "tests", "fixture-maxgate")], { encoding: "utf8" });
+    const hOut = (h.stdout || h.stderr || "");
+    ok(h.status !== 0 && /S-MAXTHROW[^\n]*m\.gainMult\(\) threw/.test(hOut), "harness smoke.js catches a crash hidden behind a hasUpgrade() gate (pass B)", hOut.slice(-400));
+    ok(/S-MAXNAN/.test(hOut), "harness smoke.js catches a NaN inside an effect() body (pass B)", hOut.slice(-400));
+
+    // The same fixture doubles as the static control for the class pass B found in a
+    // shipped game: a Decimal-declared local that meets a native operator.
+    const s = runChecks(path.join(ROOT, "tests", "fixture-maxgate"));
+    ok(s.parsed && s.parsed.findings.some((f) => f.rule === "N-DECNATIVE" && f.level === "FAIL"),
+        "N-DECNATIVE FAIL reported (Decimal-declared local combined with a native operator)", s.stderr || "");
 }
 
 // ---------------------------------------------------------------------------

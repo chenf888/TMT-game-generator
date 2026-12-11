@@ -1,9 +1,9 @@
 ---
 name: tmt-game-generator
-description: 通过对话生成完整、可游玩的 The Modding Tree (TMT) v2.7 增量放置游戏：采访定参 → 数据驱动的设计文档 → 内置引擎模板脚手架 → 生成 layers 代码 → 103 条静态规则加加载期冒烟 → 无头模拟器实测节奏 → 交付可测版本。适用场景：从零制作增量/放置/点击/声望树游戏；用户点名 The Modding Tree 或 TMT；需要开箱可玩、数值平衡、控制台零报错的成品。触发词：做增量游戏、制作放置游戏、生成点击游戏、idle game、incremental game、prestige tree、modding tree、The Modding Tree、TMT 游戏、帮我做个挂机游戏、声望树游戏、升级树游戏。不用于：给已有 TMT 游戏调数值或排错；其他框架（Profectus、ExpantaNum 系）的增量游戏。
-description_zh: 通过对话生成完整、可游玩的 The Modding Tree (TMT) v2.7 增量放置游戏：采访定参 → 数据驱动的设计文档 → 内置引擎模板脚手架 → 生成 layers 代码 → 103 条静态规则加加载期冒烟 → 无头模拟器实测节奏 → 交付可测版本。适用场景：从零制作增量/放置/点击/声望树游戏，或用户点名 The Modding Tree / TMT。不用于给已有 TMT 游戏调数值、排错，以及其他框架的增量游戏。
-description_en: Generate a complete, playable The Modding Tree (TMT) v2.7 incremental game from a short conversation: interview the player, write a data-driven design brief, scaffold from the bundled engine template, generate layer code, run 103 static checks plus a load-time harness, measure the pacing in a headless simulator, and hand off a tested build. Use for incremental, idle, clicker, prestige-tree and modding-tree games built from scratch, or when the user names The Modding Tree / TMT. Do not use to rebalance or debug an existing TMT game, or for incremental games on other frameworks (Profectus, ExpantaNum-based engines).
-version: 1.2.1
+description: 通过对话生成完整、可游玩的 The Modding Tree (TMT) v2.7 增量放置游戏：采访定参 → 数据驱动的设计文档 → 内置引擎模板脚手架 → 生成 layers 代码 → 107 条静态规则加加载期冒烟 → 无头模拟器实测节奏 → 交付可测版本。适用场景：从零制作增量/放置/点击/声望树游戏；用户点名 The Modding Tree 或 TMT；需要开箱可玩、数值平衡、控制台零报错的成品。触发词：做增量游戏、制作放置游戏、生成点击游戏、idle game、incremental game、prestige tree、modding tree、The Modding Tree、TMT 游戏、帮我做个挂机游戏、声望树游戏、升级树游戏。不用于：给已有 TMT 游戏调数值或排错；其他框架（Profectus、ExpantaNum 系）的增量游戏。
+description_zh: 通过对话生成完整、可游玩的 The Modding Tree (TMT) v2.7 增量放置游戏：采访定参 → 数据驱动的设计文档 → 内置引擎模板脚手架 → 生成 layers 代码 → 107 条静态规则加加载期冒烟 → 无头模拟器实测节奏 → 交付可测版本。适用场景：从零制作增量/放置/点击/声望树游戏，或用户点名 The Modding Tree / TMT。不用于给已有 TMT 游戏调数值、排错，以及其他框架的增量游戏。
+description_en: Generate a complete, playable The Modding Tree (TMT) v2.7 incremental game from a short conversation: interview the player, write a data-driven design brief, scaffold from the bundled engine template, generate layer code, run 107 static checks plus a load-time harness, measure the pacing in a headless simulator, and hand off a tested build. Use for incremental, idle, clicker, prestige-tree and modding-tree games built from scratch, or when the user names The Modding Tree / TMT. Do not use to rebalance or debug an existing TMT game, or for incremental games on other frameworks (Profectus, ExpantaNum-based engines).
+version: 1.3.0
 author: TMT GG
 ---
 
@@ -18,14 +18,14 @@ This skill is self-contained. Everything it needs is in this folder:
 | Path | Role |
 |---|---|
 | `references/core/00–08` | Engine + coding handbook copies (00 overview, 01 Decimal rules, 02 mod.js, 03 layers API, 04 components, 05 UI, 06 idioms, 07 pitfalls/checklist, 08 real-game catalog) |
-| `references/design/09-Layer-Design-Patterns.md` | Design patterns P1–P65, blueprints, measured heuristics, anti-patterns A1–A10 |
+| `references/design/09-Layer-Design-Patterns.md` | Design patterns P1–P66, blueprints, measured heuristics, anti-patterns A1–A10 |
 | `references/design/10-Fun-Mechanics-and-Content-Organization.md` | The fun pass: effect-kind taxonomy K1–K9, microtabs organization standard, mechanic catalog M1–M21, per-blueprint fun quotas |
 | `references/design/11-Corpus-Numeric-Design.md` | **The wiring pass**: measured numeric baselines over all 329 real games — the 54.4%-no-effect finding, cost-ladder shapes, gain-curve ratios, softcap forms, and the ghost-field table |
 | `references/design/12-Author-Design-Wisdom.md` | **The author's own design notes** (Acamaeda, 2020–2023): pacing, upgrade/buyable discipline, cost-vs-softcap, gates, readability. §0 lists the four places this skill previously taught the opposite |
 | `references/design/13-Types.md` | Game-type judgment aid (Q4b): the four interaction models, modifiers + hard dependencies, routing |
 | `references/design/14-Measurement-and-Harness.md` | **Stage 6 as a measurement**: the load-time smoke harness, the pacing simulator, calibration doctrine, and what only a simulation can find |
 | `references/design/15-Text-Layer-and-Localisation.md` | The text layer beyond a two-way ternary: `js/lang/` convention, key namespacing, the seven integrity defects, T1–T4 tiers |
-| `references/design/16-Engine-Known-Defects.md` | **The engine-defect registry**: nine v2.7 defects found by shipping (layer-1 number printing, double auto-buys, dead buyMax, blank hotkey list, frozen end-screen popups, boot race, English chrome, simulator report crash), each with its patch status in the bundled template and the rule/auditor that guards it |
+| `references/design/16-Engine-Known-Defects.md` | **The engine-defect registry**: twelve v2.7 defects found by shipping (layer-1 number printing, double auto-buys, dead buyMax, blank hotkey list, frozen end-screen popups, boot race, English chrome, simulator report crash, options-tab typo global, `setRowCol` grid-id omission, `tabFormat` groups never rendered, Vue swallowing render errors), each with its patch status in the bundled template and the rule/auditor that guards it |
 | `assets/blueprints.json` | Machine-readable progress blueprints (from 09 §3) |
 | `assets/balance-defaults.json` | Machine-readable measured balance defaults (from 09 §4) + `corpusBaselines` (from 11) |
 | `assets/fun-quota.json` | Machine-readable fun-density quotas per blueprint (from 10 §5) |
@@ -242,8 +242,10 @@ Full judgment aid: `references/design/13`.
 much of Stage 4 changes (handbook 15):
 - **T1 `Single language`** — write strings inline.
 - **T2 `Two languages, one toggle`** — the `P17` convention: a `window.chinesemode` flag with
-  `cond ? "中文" : "English"` ternaries on user-facing strings. The toggle button renders in the
-  **Settings panel** (the options-tab), not as a floating button.
+  `cond ? "中文" : "English"` ternaries on user-facing strings, or (recommended) the two-argument
+  helper `lg(cn, en)` — every call passes **both** branches, never nested (15 §1; `N-LGARITY`,
+  `N-LGDRIFT`). The toggle button renders in the **Settings panel** (the options-tab), not as a
+  floating button.
 - **T3 `Several complete languages, switchable`** — the `js/lang/` text layer: one
   `t(key, fallback)` accessor, complete packs, a settings dropdown in the **options-tab**.
   Do **not** use ternaries here.
@@ -507,10 +509,21 @@ cascades, save/export, offline, and wiring that only exists once every layer is 
   Fractional multipliers use a two-decimal formatter (`formatMult`) — `formatWhole(1.1)` prints
   "×1" and the upgrade looks dead (N-MULTROUND). No scientific-notation thresholds in prose
   ("10,000", not "1e4") and no code expressions in text (N-TEXTSCI / D-TEXTCODE).
+- **One multiplier table per layer** (09 P66). `zoneList()` returns `[{ n: <bilingual name>, v: <Decimal> }]`,
+  `gainMult()` is `zoneProduct(this.zoneList())`, and the Formula tab renders `zoneLines()` of the
+  *same* list — so the displayed formula cannot drift from the math. Two hand-maintained copies is
+  how The-Ouroboros-Tree shipped ten "promised but never wired" boosts and a dead self-gain line
+  (`N-UNWIRED` was green: those upgrades had no `effect()` to be unwired).
+- **A custom layout must render every group it defines.** A layer with `tabFormat`/`microtabs`
+  replaces the default layout; an upgrade, milestone or buyable the layout omits is unlockable and
+  unusable (N-COMPREACH; engine-known-defects #11).
+- **Never a native operator on a Decimal local.** `var m = new Decimal(1); … m = m * 1.03` makes
+  `m` a plain NaN and the next `.times()` throws — only once that branch is reached (N-DECNATIVE;
+  a shipped game froze behind a milestone this way).
 
 ### 4.5 Structures no tool can see through (07 Part F)
 
-Each of these shipped as a defect in a real build, and each is invisible to all 103 rules:
+Each of these shipped as a defect in a real build, and each is invisible to all 107 rules:
 - **Never build a layer at runtime.** `addLayer(id, factory())` hides `row`, `startData` and every
   component from the checker and the harness (F11) — one build took 8 FAILs from this.
 - **One home for pacing constants** (`js/tuning.js`), read by the game *and* the simulator: a
@@ -560,7 +573,9 @@ node scripts/static_checks.js "<game-folder>"
   overrides it, `--no-profile` disables it. With no type declared the report is byte-identical to
   the pre-type checker.
 - **Fixture-proof.** `tests/fixture-good` must stay clean, `tests/fixture-bad` must trigger every
-  injected defect with zero false positives, `tests/fixture-ghost` covers the ghost-field table.
+  injected defect with zero false positives, `tests/fixture-ghost` covers the ghost-field table,
+  `tests/fixture-reach` the reachability and `lg()` rules, `tests/fixture-maxgate` the maximal-save
+  pass and the native-operator rule.
   Run `node tests/run_tests.js` after touching the checker or any fixture.
 - **Text layer:** `node scripts/i18n_check.js <game-folder>` — 0 FAIL on missing keys, duplicate
   language codes, duplicate endonyms and placeholder tokens; a silent no-op without `js/lang/`.
@@ -596,6 +611,12 @@ node tools/smoke.js
   `S-UNDEF`, `S-HOOKTHROW`, `S-UPDATETHROW`, `S-PRESTIGE`, `S-FACTORY`.
 - The harness starts **every layer unlocked** on purpose, so a hook that only breaks once the layer
   is reachable is caught here instead of by a player.
+- **Pass B runs again against a maximal save** (`S-MAXTHROW`, `S-MAXNAN`): every gate true, every
+  upgrade / milestone / buyable / clickable owned, the real `effect()` bodies executed. A fresh save
+  never opens an ownership gate, so `if (hasUpgrade(...)) { … }` branches and effect bodies are
+  dead code to pass A — that is how a shipped game froze the moment a player earned one milestone
+  (14 §2). `S-MAXSTUB` is a WARN naming a symbol the game's own forked engine defines; it asks for a
+  browser look, it does not block.
 - A finding that is really a *stub* gap is fixed in the script with a comment — never ignored. The
   stub fidelity rules behind every phantom finding are in `references/design/14 §2`.
 - Load order matters: the harness follows `index.html`, so a text layer loaded before `js/mod.js`
@@ -654,7 +675,7 @@ state at every press of that layer; give the layer a sim-only `simProbeGates()` 
 revert the knobs that did nothing.
 
 Go through brief §4's table against `assets/balance-defaults.json` and annotate each number
-PASS/deviate-with-reason. Then do the reachability estimate (09 §4):
+PASS/deviate-with-reason. Then do the reachability estimate (11 §4.1):
 
 1. Estimate steady-state first-layer production `P` (points/sec × prestige gain multiplier
    at the layer's unlock point).

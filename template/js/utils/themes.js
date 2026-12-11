@@ -25,7 +25,7 @@ var colors = {
 }
 function changeTheme() {
 
-	colors_theme = colors[options.theme || "default"];
+	colors_theme = colors[options.theme] || colors.default;
 	document.body.style.setProperty('--background', colors_theme["background"]);
 	document.body.style.setProperty('--background_tooltip', colors_theme["background_tooltip"]);
 	document.body.style.setProperty('--color', colors_theme["color"]);

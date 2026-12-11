@@ -282,7 +282,9 @@ function main() {
         else if (a === "--from-brief") {
             const p = argv[++i];
             if (!p) { console.error("ERROR: --from-brief needs a path"); process.exit(1); }
-            const brief = fs.readFileSync(path.resolve(p), "utf8");
+            let brief;
+            try { brief = fs.readFileSync(path.resolve(p), "utf8"); }
+            catch (e) { console.error(`ERROR: cannot read brief "${p}": ${e.message}`); process.exit(1); }
             Object.assign(answers, parseBrief(brief));
             usedBrief = true;
         } else { console.error(`Unknown option: ${a}`); process.exit(1); }

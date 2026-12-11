@@ -80,7 +80,7 @@ head("test 5b: classifier invariants");
         "an undecided case names its fallback", undecided.fallbackType);
 
     const asked = classify({ request: "做个能点击也能挖矿的游戏", recap: "矿石", q4: "active" }, registry);
-    ok(asked.action === "auto" || asked.action === "ask",
+    ok(asked.action === "auto" || asked.action === "ask" || asked.action === "ask-type",
         "an ambiguous case never crashes", asked.action);
 }
 
@@ -128,7 +128,7 @@ head("test 5e: the interactive fixture trips exactly the T-* rules it injects");
         "T-CLICKABLE catches both dead clickables", JSON.stringify((by["T-CLICKABLE"] || []).map((f) => f.msg.slice(0, 50))));
     ok((by["T-GRID"] || []).some((f) => f.level === "FAIL"), "T-GRID catches the bare grid");
     ok((by["T-TICKREG"] || []).some((f) => f.level === "FAIL"), "T-TICKREG catches the ghost hook");
-    ok((by["T-CLICKABLE"] || []).some((f) => f.msg.includes("goodButton") === false),
+    ok(!(by["T-CLICKABLE"] || []).some((f) => f.msg.includes("goodButton")),
         "the well-formed clickable is NOT flagged");
     // phase-⑪ browser-verified rules (2026-10-24), defects live in this fixture too:
     ok((by["D-CANRESETDEAD"] || []).some((f) => f.level === "FAIL"),

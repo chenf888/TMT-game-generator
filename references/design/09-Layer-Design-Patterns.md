@@ -1214,6 +1214,52 @@ function getChallengeFactor(comps){
 
 ---
 
+### P66 — Single-Source Multiplier Table（乘区表单源）  `[required]`
+
+**What:** 每层的乘数不再散落在 `gainMult()` 的 if 链和 Formula 页的手写文案里，而是只定义**一张表**：`zoneList()` 返回 `[{ n: 双语名, v: Decimal }, …]`；`gainMult()` 只做 `zoneProduct(this.zoneList())`；Formula 页用 `zoneLines(同一张表)` 渲染。显示与数学读的是同一份数据。
+
+```js
+// tuning.js — shipped once per game
+function zoneLines(zones) {
+    let out = ""
+    for (const z of zones) {
+        if (z.v === undefined || z.v.eq(1)) continue                 // neutral zones are not shown
+        const gain = z.v.gt(1)
+        out += "<span style='" + (gain ? "" : "opacity:0.55;") + "font-size:0.92em'>"
+            + (gain ? "×" + format(z.v) : "÷" + format(new Decimal(1).div(z.v)))   // static floors: smaller = cheaper
+            + " — " + z.n + "</span><br>"
+    }
+    return out
+}
+function zoneProduct(zones) {
+    let m = new Decimal(1)
+    for (const z of zones) m = m.times(z.v)
+    return m
+}
+
+// in the layer
+zoneList() {
+    const z = []
+    const add = (n, v) => z.push({ n, v })
+    add(lg("泛波（自增益项）", "Spreading Wave (self-gain)"), upgradeEffect(this.layer, 12))
+    if (hasUpgrade("ec", 11)) add(lg("回声定位（回声）", "Echolocate (Echo)"), new Decimal(2))
+    add(lg("回声网", "Echo web"), echoWeb(DEEP_LAYERS))
+    add(lg("成就之力", "Achievements"), achievementReward(this.layer))
+    return z
+},
+gainMult() { return zoneProduct(this.zoneList()) },
+```
+
+Formula 页：`["display-text", function () { return lg("<b>当前乘区：</b><br>", "<b>Active zones:</b><br>") + zoneLines(layers.X.zoneList()) }]`。
+
+**When:** 任何一层的乘数来源 ≥ 4 个（升级、里程碑、buyable、跨层回声、成就）——也就是绝大多数生成游戏的每一层。根货币（`getPointGen`）同理：`humZoneList()` 一张表。
+
+**Why（实录，The-Ouroboros-Tree 2026-11-15）:** 文案与数学分两处维护时必然漂移——玩家反馈「Formula 页缺公式」后逐层审计，揪出 **10 处死接线**（里程碑/升级的描述承诺了 ×N，`gainMult` 却从未引用：sw.m0、sw.m1、fl.m0、fl u22、ov.m0、in.m1、in.m2、in.m4、re.m3、ri m0 的 u24 档）和**回声室整条自增益线**（buyable 的 effect 只在拥有 u25 时被加一次）。门禁全绿：`N-UNWIRED` 看的是「effect 有没有被读」，这些升级根本没有 `effect()`，乘数是写在 `if (hasUpgrade(...)) ret = ret.times(…)` 里的——而那个 if 恰好没写。重构之后，**加一个乘区 = 在表里 `add` 一行**，显示自动跟上；漏写 `add` 的升级在 census（零引用）里立刻显形，而不是等玩家问「这个里程碑到底做了什么」。
+
+**配套：** `D-LOCALWIRE` 的 hook 集现在从层对象**动态推导**（所有顶层方法减去展示类），把乘数搬进任意新方法名都不会让检查器失明；`census.js` 列出每个层的零引用 id。static 地板层（`sw`/`in`/`fr`）的表是 **÷ 形**——值越小越便宜，`zoneLines` 的半透明 ÷ 行就是在提示这一点。
+
+---
+
 ## 3. Progress blueprints
 
 Parameterized templates for generation (phase ⑤). `[R]` = required, `[O]` = optional, numbers = measured corpus defaults.

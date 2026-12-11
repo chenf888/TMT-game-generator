@@ -32,6 +32,7 @@ var styleCooldown = 0;
 function updateStyle() {
 	styleCooldown = 1;
 	let css = document.getElementById("styleStuff");
+	if (!css) return;
 	css.href = options.oldStyle ? "oldStyle.css" : "style.css";
 	needCanvasUpdate = true;
 }

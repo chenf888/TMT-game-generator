@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="tmt-game-generator: an agent skill that turns one sentence into a complete, balanced, playable The Modding Tree incremental game. 103 static rules, statistics from 329 real game files, measured pacing.">
+<meta name="description" content="tmt-game-generator: an agent skill that turns one sentence into a complete, balanced, playable The Modding Tree incremental game. 107 static rules, statistics from 329 real game files, measured pacing.">
 <meta property="og:title" content="TMT Game Generator — an agent skill for The Modding Tree">
-<meta property="og:description" content="Your agent interviews you, designs the tree from 329 measured game files, writes the layers, runs 103 static rules, simulates the pacing, verifies it in a browser, then hands you the game.">
+<meta property="og:description" content="Your agent interviews you, designs the tree from 329 measured game files, writes the layers, runs 107 static rules, simulates the pacing, verifies it in a browser, then hands you the game.">
 <meta property="og:type" content="website">
 <title>TMT Game Generator — an agent skill for The Modding Tree</title>
 
@@ -256,7 +256,7 @@ footer a { color: var(--blue); }
   <div class="wrap masthead-inner">
     <a class="wordmark" href="#top">
       <strong><span class="lang-en">TMT Game Generator</span><span class="lang-zh">TMT 游戏生成器</span></strong>
-      <span>tmt-game-generator v1.2.1</span>
+      <span>tmt-game-generator v1.3.0</span>
     </a>
     <nav aria-label="Page / 页面导航">
       <a href="#data"><span class="lang-en">Data</span><span class="lang-zh">数据</span></a>
@@ -282,8 +282,8 @@ footer a { color: var(--blue); }
     <h1 class="lang-en">One sentence in,<br>a mod tree out.</h1>
     <h1 class="lang-zh">一句话进来，<br>一棵模组树出去。</h1>
 
-    <p class="sub lang-en">tmt-game-generator is an agent skill. Say “make me an incremental game about X” and your agent runs the full measured pipeline — interview, data-driven design, scaffold, layer-by-layer generation (each layer browser-gated as it is written), 103 static rules, a load-time smoke test, a pacing simulation, browser verification — and hands you a game that <strong>opens and plays, balanced, with a clean console</strong>.</p>
-    <p class="sub lang-zh">tmt-game-generator 是一个 Agent Skill：对它说一句「给我做一个关于 X 的增量游戏」，你的 agent 就走完一条带实测的流水线——采访、数据设计、脚手架、逐层生成（层层浏览器即测）、103 条静态规则、载入冒烟、平衡实测、浏览器实测——交付一个<strong>打开即玩、曲线平衡、控制台零报错</strong>的游戏。</p>
+    <p class="sub lang-en">tmt-game-generator is an agent skill. Say “make me an incremental game about X” and your agent runs the full measured pipeline — interview, data-driven design, scaffold, layer-by-layer generation (each layer browser-gated as it is written), 107 static rules, a load-time smoke test, a pacing simulation, browser verification — and hands you a game that <strong>opens and plays, balanced, with a clean console</strong>.</p>
+    <p class="sub lang-zh">tmt-game-generator 是一个 Agent Skill：对它说一句「给我做一个关于 X 的增量游戏」，你的 agent 就走完一条带实测的流水线——采访、数据设计、脚手架、逐层生成（层层浏览器即测）、107 条静态规则、载入冒烟、平衡实测、浏览器实测——交付一个<strong>打开即玩、曲线平衡、控制台零报错</strong>的游戏。</p>
   </div>
 </section>
 
@@ -363,7 +363,7 @@ footer a { color: var(--blue); }
         <div class="no">5</div>
         <div>
           <h3><span class="lang-en">Static checks</span><span class="lang-zh">静态检查</span></h3>
-          <p class="desc"><span class="lang-en">103 rules read the code. FAIL blocks testing; every WARN needs a written acceptance in the brief — an unexplained WARN counts as a failure.</span><span class="lang-zh">103 条规则读代码。FAIL 阻塞测试；WARN 必须在设计书里书面豁免——无解释的 WARN 算失败。</span></p>
+          <p class="desc"><span class="lang-en">107 rules read the code. FAIL blocks testing; every WARN needs a written acceptance in the brief — an unexplained WARN counts as a failure.</span><span class="lang-zh">107 条规则读代码。FAIL 阻塞测试；WARN 必须在设计书里书面豁免——无解释的 WARN 算失败。</span></p>
         </div>
         <div class="tool">scripts/static_checks.js</div>
       </div>
@@ -421,7 +421,7 @@ footer a { color: var(--blue); }
         <tr>
           <td class="tid" data-label-en="Entry" data-label-zh="入口"><span class="lang-en">One sentence</span><span class="lang-zh">一句话</span></td>
           <td data-label-en="Use it when" data-label-zh="什么时候用"><span class="lang-en">You want to start now and let the interview pull the design out of you.</span><span class="lang-zh">想立刻开始，让采访把设计问出来。</span></td>
-          <td data-label-en="What changes" data-label-zh="会改变什么"><span class="lang-en">Nine questions, one confirmation, then this project's default look and balance defaults.</span><span class="lang-zh">九个问题、一次确认，之后是本项目的默认外观与默认数值。</span></td>
+          <td data-label-en="What changes" data-label-zh="会改变什么"><span class="lang-en">A structured interview (theme, scale, pacing, side content and endgame — see the question ledger), one confirmation, then this project's default look and balance defaults.</span><span class="lang-zh">一次结构化采访（主题、规模、节奏、支线内容与终局——见问题账本）、一次确认，之后是本项目的默认外观与默认数值。</span></td>
         </tr>
         <tr>
           <td class="tid" data-label-en="Entry" data-label-zh="入口"><span class="lang-en">Full prompt</span><span class="lang-zh">完整提示词</span></td>

@@ -18,7 +18,10 @@
  *   It does NOT port the engine's economy — use simulate.js for pacing.
  *   It checks: load order, load-time throws, duplicate ids, startData contract,
  *   modFiles completeness, component shape, and NaN/undefined in the hooks it can
- *   call safely with a zeroed player.
+ *   call safely with a zeroed player. A second pass (S-MAXTHROW/S-MAXNAN) repeats the
+ *   probes against a MAXIMAL save — every gate true, every upgrade/milestone owned,
+ *   every buyable/clickable owned, real effect() bodies executed — because a crash
+ *   hidden behind `if (hasUpgrade(…))` is invisible to a fresh save.
  *
  * NOTE: deliberately NOT strict mode — function declarations must leak between
  * evals exactly like <script> globals in the browser.
@@ -88,6 +91,26 @@ global.buyUpgrade = () => {};
 global.buyBuyable = () => {};
 global.upgradeEffect = (l, id) => new Decimal(1);
 global.buyableEffect = (l, id) => new Decimal(1);
+// The rest of the engine's effect accessors (js/utils/easyAccess.js) and UI helpers.
+// Pass B executes code paths a fresh save never opens, so every one of these that was
+// missing showed up as a phantom "X is not defined" against real games.
+global.achievementEffect = (l, id) => new Decimal(1);
+global.clickableEffect = (l, id) => new Decimal(1);
+global.gridEffect = (l, id) => new Decimal(1);
+global.getClickableState = () => new Decimal(0);
+global.setClickableState = () => {};
+global.getGridData = () => new Decimal(0);
+global.setGridData = () => {};
+global.addBuyables = () => {};
+global.canEnterChallenge = () => false;
+global.canExitChallenge = () => false;
+global.startChallenge = () => {};
+global.exitChallenge = () => {};
+global.doPopup = () => {};
+global.showTab = () => {};
+global.showNavTab = () => {};
+global.options = {};          // js/utils/options.js: `let options = {}`
+global.buyMaxPressed = false;
 global.challengeCompletions = () => new Decimal(0);
 global.completeChallenge = () => {};
 global.getPointGen = () => new Decimal(1);
@@ -97,6 +120,15 @@ global.canAfford = () => false;
 global.formatGain = global.format;
 global.formatWholeGain = global.formatWhole;
 global.softcapHTML = (x) => x;
+// `new someAccessor(…)` is legal in the browser — the engine's accessors are function
+// declarations — and evaluates to the accessor's return value. An arrow stub is not
+// constructible, so `new getBuyableAmount(…)` reported 97 phantom throws against
+// Celestial Incremental. Keep every accessor constructible.
+for (const name of ["getBuyableAmount", "setBuyableAmount", "upgradeEffect", "buyableEffect", "achievementEffect",
+                    "clickableEffect", "gridEffect", "challengeEffect", "getClickableState", "getGridData",
+                    "challengeCompletions", "getPointGen"])
+    if (typeof global[name] === "function")
+        global[name] = new Proxy(global[name], { construct: (t, args) => Reflect.apply(t, undefined, args) });
 
 const LAYERS = {};
 const order = [];
@@ -136,7 +168,9 @@ global.tmp = new Proxy({}, { get: () => layerStub() });
 // before mod.js, and the technical/ + utils/ + game.js + components.js files are
 // the engine (already stubbed above, and never re-executed here).
 const ENGINE = /^js\/(technical|utils)\/|^js\/(game|components|utils)\.js$|^js\/Demo\//;
-const html = fs.readFileSync(path.join(game, "index.html"), "utf8");
+const indexHtml = path.join(game, "index.html");
+if (!fs.existsSync(indexHtml)) fail("S-MISSING", "index.html does not exist in " + game + " — cannot read <script src> load order");
+const html = fs.existsSync(indexHtml) ? fs.readFileSync(indexHtml, "utf8") : "";
 const htmlScripts = [...html.matchAll(/<script[^>]+src=["']([^"']+)["']/g)]
     .map((m) => m[1])
     .filter((s) => !/^https?:|^\/\//.test(s))
@@ -157,8 +191,31 @@ htmlScripts.forEach(push);
 files.forEach((f) => { if (!fs.existsSync(path.join(game, f))) fail("S-MISSING", f + " does not exist (listed in modFiles / index.html)"); });
 
 const loadable = files.filter((f) => fs.existsSync(path.join(game, f)) && !/tree\.js$/.test(f));
+/* const/let -> var so the mod code can be eval'd, but never inside a string or a
+ * comment. Mask those spans with a tiny state machine, then rewrite unmasked matches
+ * only; "var " has no newline, so sourceURL line numbers stay 1:1. */
+function constToVar(src) {
+    const mask = new Uint8Array(src.length);
+    let i = 0, inS = null, inL = false, inB = false;
+    while (i < src.length) {
+        const c = src[i], n = src[i + 1];
+        if (inL) { if (c === "\n") inL = false; mask[i] = 1; i++; continue; }
+        if (inB) { mask[i] = 1; if (c === "*" && n === "/") { mask[i + 1] = 1; inB = false; i += 2; continue; } i++; continue; }
+        if (inS) {
+            mask[i] = 1;
+            if (c === "\\") { mask[i + 1] = 1; i += 2; continue; }
+            if (c === inS) inS = null;
+            i++; continue;
+        }
+        if (c === "/" && n === "/") { inL = true; mask[i] = 1; i++; continue; }
+        if (c === "/" && n === "*") { inB = true; mask[i] = 1; i++; continue; }
+        if (c === '"' || c === "'" || c === "`") { inS = c; mask[i] = 1; i++; continue; }
+        i++;
+    }
+    return src.replace(/\b(?:const|let)\s+(?=[A-Za-z_$])/g, (m, off) => mask[off] ? m : "var ");
+}
 for (const f of loadable) {
-    const code = fs.readFileSync(path.join(game, f), "utf8").replace(/\b(?:const|let)\s+(?=[A-Za-z_$])/g, "var ");
+    const code = constToVar(fs.readFileSync(path.join(game, f), "utf8"));
     try { (0, eval)(code); }
     catch (e) { fail("S-LOAD", f + " threw at load: " + e.message); }
 }
@@ -229,6 +286,127 @@ for (const id of order) {
                   n(L.clickables) + n(L.achievements) + n(L.bars) + (L.grid ? 1 : 0);
     const isSide = L.leftTab || L.isSide === true || String(L.row) === "side";
     if (comps === 0 && !isSide) warn("S-EMPTY", id + ": layer defines no content components at all");
+}
+
+// --- pass B: maximal fixture ------------------------------------------------
+// Pass A probed every hook against a FRESH save — which means the stubs above leave
+// every gate FALSE and every effect body replaced by a constant. That is exactly why
+// `new new Decimal(1).div(1.5)` hid behind `if (hasUpgrade("sw", 12))` on the Ouroboros
+// round (2026-11-15, B4): the branch was dead at probe time, so only a simulator that
+// actually BUYS the upgrade ever executed it. Pass B re-stubs the gates to TRUE, grants
+// every upgrade / milestone / buyable / clickable, raises currencies, and calls the real
+// effect() bodies, so gated crash-branches and effect bugs fail at load time instead of
+// at simulation time.
+{
+    ["hasUpgrade", "hasMilestone", "hasAchievement"].forEach((fn) => { global[fn] = () => true; });
+    global.hasChallenge = () => false;
+    global.inChallenge = () => false;
+    global.maxedChallenge = () => true;
+    global.challengeEffect = () => new Decimal(1);
+    global.challengeCompletions = () => new Decimal(0);
+    const keyIds = (o) => (o && typeof o === "object" ? Object.keys(o) : []);
+    for (const id of order) {
+        const L = LAYERS[id];
+        const p = global.player[id];
+        if (!p) continue;
+        p.upgrades = keyIds(L.upgrades);
+        p.milestones = keyIds(L.milestones);
+        p.achievements = keyIds(L.achievements);
+        p.challenges = [];
+        p.buyables = {};
+        for (const bid of keyIds(L.buyables)) p.buyables[bid] = new Decimal(1);
+        p.clickables = {};
+        for (const cid of keyIds(L.clickables)) p.clickables[cid] = new Decimal(1);
+        for (const f of ["points", "best", "total"]) if (p[f] && typeof p[f].eq === "function") p[f] = new Decimal(1e6);
+    }
+    global.player.points = new Decimal(1e6);
+
+    // Stub fidelity (14 §2), component edition: the engine's setupLayer tags every
+    // component with .id / .layer and defaults .unlocked (js/technical/layerSupport.js),
+    // which is why effect bodies can read tmp[this.layer].buyables[this.id]. Without the
+    // tags every one of those reads `tmp[undefined]` and reports a phantom throw.
+    for (const id of order) {
+        const L = LAYERS[id];
+        for (const coll of ["upgrades", "milestones", "buyables", "clickables", "achievements", "challenges"]) {
+            const C = L[coll];
+            if (!C || typeof C !== "object") continue;
+            for (const cid of Object.keys(C)) {
+                const comp = C[cid];
+                if (!comp || typeof comp !== "object") continue;
+                if (comp.id === undefined) comp.id = cid;
+                if (comp.layer === undefined) comp.layer = id;
+                if (comp.unlocked === undefined) comp.unlocked = true;
+            }
+        }
+    }
+
+    // A ReferenceError / "X is not a function" names an identifier. If the game's own
+    // ENGINE files declare it (the files this harness deliberately does not execute —
+    // forked engines add accessors of their own: Celestial Incremental's
+    // levelableEffect, getLevelableTier, …), the browser defines it and the throw is a
+    // stub gap: report it, do not block on it. Declared only in a mod file — or nowhere
+    // at all — it is a real defect and stays a FAIL.
+    const ENGINE_DECL = /^js\/(technical|utils|Demo)\/|^js\/(game|components|utils)\.js$/;
+    const declaredEngine = new Set();
+    const collect = (dir) => {
+        let ents = [];
+        try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch (_) { return; }
+        for (const ent of ents) {
+            const p = path.join(dir, ent.name);
+            if (ent.isDirectory()) { collect(p); continue; }
+            if (!ent.name.endsWith(".js")) continue;
+            const rel = path.relative(game, p).replace(/\\/g, "/");
+            if (!ENGINE_DECL.test(rel)) continue;
+            let src = "";
+            try { src = fs.readFileSync(p, "utf8"); } catch (_) { continue; }
+            for (const m of src.matchAll(/\b(?:function|class|var|let|const)\s+([A-Za-z_$][\w$]*)/g)) declaredEngine.add(m[1]);
+            for (const m of src.matchAll(/\b(?:window|globalThis)\.([A-Za-z_$][\w$]*)\s*=/g)) declaredEngine.add(m[1]);
+        }
+    };
+    collect(path.join(game, "js"));
+
+    const report = (where, e) => {
+        const msg = (e && e.message) || "";
+        const named = /^([A-Za-z_$][\w$]*) is not (?:defined|a function|a constructor)$/.exec(msg);
+        if (named && declaredEngine.has(named[1]))
+            warn("S-MAXSTUB", where + "() needs " + named[1] + " from the game's own engine files, which this harness does not execute — verify that branch in Stage 6.5");
+        else fail("S-MAXTHROW", where + "() threw with a maximal save: " + msg);
+    };
+    const check = (where, v) => {
+        if (v === undefined) fail("S-MAXTHROW", where + "() returned undefined with a maximal save — a display/hook must return a value");
+        else if (v !== null && typeof v.toString === "function" && /NaN/.test(v.toString())) fail("S-MAXNAN", where + "() returned NaN with a maximal save");
+    };
+    for (const id of order) {
+        const L = LAYERS[id];
+        for (const name of ["gainMult", "gainExp", "passiveGeneration", "getResetGain", "getNextAt", "canReset", "layerShown", "baseAmount"]) {
+            if (typeof L[name] !== "function") continue;
+            try { check(id + "." + name, L[name].call(L)); }
+            catch (e) { report(id + "." + name, e); }
+        }
+        if (typeof L.update === "function") {
+            try { L.update(new Decimal(0.05)); }
+            catch (e) { report(id + ".update", e); }
+        }
+        // the real effect bodies — pass A's stubs never executed them
+        for (const coll of ["upgrades", "milestones", "buyables", "clickables"]) {
+            const C = L[coll];
+            if (!C || typeof C !== "object") continue;
+            for (const cid of Object.keys(C)) {
+                const comp = C[cid];
+                if (!comp || typeof comp !== "object") continue;
+                if (typeof comp.effect === "function") {
+                    const arg = coll === "buyables" || coll === "clickables" ? new Decimal(1) : undefined;
+                    try {
+                        check(id + "." + coll + "[" + cid + "].effect", comp.effect.call(comp, arg));
+                    } catch (e) { report(id + "." + coll + "[" + cid + "].effect", e); }
+                }
+                if (typeof comp.effectDescription === "function") {
+                    try { comp.effectDescription.call(comp); }
+                    catch (e) { report(id + "." + coll + "[" + cid + "].effectDescription", e); }
+                }
+            }
+        }
+    }
 }
 
 // --- report ---------------------------------------------------------------

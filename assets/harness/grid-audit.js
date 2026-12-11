@@ -31,6 +31,19 @@
         return { findings: [{ kind: "not-a-game", detail: "layers/player/showTab missing — run inside a loaded game page" }], rows: [], counts: { total: 0 } };
     }
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    // Vue re-renders asynchronously: a single fixed sleep reports empty grids on slow
+    // machines. Poll the rendered box counts until they stop changing (or ~1 s cap).
+    const settle = async (L) => {
+        const counts = () => SLOTS.map((s) => s.count(L));
+        let prev = counts(), stable = 0;
+        for (let waited = 0; waited < 1000 && stable < 3; waited += 50) {
+            await sleep(50);
+            const next = counts();
+            if (next.every((n, i) => n === prev[i])) stable++;
+            else stable = 0;
+            prev = next;
+        }
+    };
 
     const SLOTS = [
         { slot: "upgrades",    label: "upgrade",    count: (L) => document.querySelectorAll('[id^="upgrade-' + L + '-"]').length },
@@ -67,12 +80,15 @@
         // a locked layer renders no page at all — zero boxes there is not a defect
         if (player[L] && player[L].unlocked === false) continue;
         showTab(L);
-        await sleep(140);
+        await settle(L);
         const mt = layers[L].microtabs ? layers[L].microtabs.stuff : null;
         const names = mt ? Object.keys(mt) : [null];
         for (const name of names) {
-            if (name) player.subtabs[L].stuff = name;
-            await sleep(160);
+            if (name) {
+                player.subtabs[L] = player.subtabs[L] || {};
+                player.subtabs[L].stuff = name;
+            }
+            await settle(L);
             const row = { layer: L, tab: name || "main" };
             for (const s of SLOTS) row[s.slot] = s.count(L);
             rows.push(row);

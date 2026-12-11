@@ -63,12 +63,38 @@ What it catches (all real, all invisible to the static checker):
 - hooks that return `undefined` or NaN when called with a fresh save
 - a static layer with no `canBuyMax()`
 
+**Pass B — the maximal save (`S-MAXTHROW` / `S-MAXNAN` / `S-MAXSTUB`).** A fresh save leaves every
+`hasUpgrade()` / `hasMilestone()` gate **false**, and the effect stubs return a constant — so the
+first pass never executes a single line behind an ownership gate, nor any real `effect()` body.
+That blind spot is how a shipped game froze: The-Hundred-Days-Tree's `subjectSettleMult()` contained
+`m = m * 1.03` (a native operator on a Decimal), which only runs once the player owns 错题本 m2 —
+and the first `.times()` after it throws, in every subject layer's `getResetGain()`, every frame.
+Static checks and the fresh-save pass were both clean; the simulator never reached the milestone.
+Pass B therefore re-stubs the gates to true, grants every upgrade / milestone / buyable / clickable,
+raises `points` / `best` / `total`, and calls the real `effect()` and `effectDescription()` bodies.
+The same defect is now also a static FAIL (`N-DECNATIVE`), because a native `* / + -` on a
+Decimal-declared local is never right.
+
 **Stub fidelity rules.** Every phantom defect it has produced came from a stub gap, not from
-the game. Three of them are worth knowing before you extend it:
+the game. The ones worth knowing before you extend it:
 
 - the engine merges `addedPlayerData()` into the save — a stub that skips it makes every
   global counter read `undefined` and reports a fake crash in `update()`
 - the engine tags each layer with `this.layer`; hooks using `this.layer` need `LAYERS[id].layer = id`
+- **the engine tags every component too** (`setupLayer`: `.id`, `.layer`, and a default
+  `.unlocked`) — an effect body that reads `tmp[this.layer].buyables[this.id]` reports a phantom
+  throw until pass B stamps the same tags
+- **stub the engine's other accessors** (`achievementEffect`, `clickableEffect`, `getClickableState`,
+  `options`, `doPopup`, …) and keep them **constructible** — `new getBuyableAmount(…)` is legal in
+  the browser (the engine's accessors are function declarations); an arrow stub is not
+- a throw naming an identifier **declared only in the game's own engine files** is a stub gap, not
+  a defect: report it as `S-MAXSTUB` (WARN, "verify in Stage 6.5"). A forked engine with its own
+  accessors (Celestial Incremental's `levelableEffect`, `getLevelableTier`) must not block the gate.
+  Declared only in a mod file — or nowhere — stays a FAIL
+- pass B assumes every `player.<id>.<field>` a hook reads is declared by `startData()` /
+  `addedPlayerData()` (which `D-STARTDATA` and `D-GACHADATA` enforce for generated games). A game
+  that lazily invents player sub-objects on load reports `S-MAXTHROW` here; that is the fixture
+  declining to model lazy init, not a finding about the game
 - layers start **locked** in real play; a mock that starts everything unlocked exercises hooks
   the player cannot reach yet. Do it deliberately (it is how you find locked-layer crashes),
   and say so in the output.
@@ -343,6 +369,41 @@ setItem and the reload as **two separate steps** — an in-script `location.relo
 second reload raced the engine's 5 s autosave and the injection was overwritten before
 `load()` saw it. The injected banks are a greedy policy's, a plausible entry state — use them
 to open tabs and press buttons, never as a pacing verdict.
+
+**The injection contract (hand-built states).** When a test needs a state the injector cannot
+reach, the hand-built object must obey the engine's shapes — every incident below cost a debugging
+session on The-Ouroboros-Tree (2026-11-15) before it was recognised as a broken *test fixture*:
+
+- **Layer data starts from the layer's own `startData()`**, then override fields. The engine fills
+  every layer with the full key set (`buyables`, `clickables`, `spentOnBuyables`, `resetTime`,
+  `grid`, `challenges`, `achievements`, `noRespecConfirm`, `forceTooltip`, `lastMilestone`,
+  `prevTab`, …). A hand-built `{ unlocked, points, upgrades }` makes `canBuyBuyable()` read `.lt`
+  of `undefined` and `getBuyableAmount()` read `['11']` of `undefined` — two phantom crashes.
+- **Microtab state is an object, not a string:** `player.subtabs[layer] = { stuff: "Formula" }`
+  (one key per microtab family; the engine's `player.subtabs[layer].mainTabs` lives there too).
+  Setting `player.subtabs.ri = "Formula"` makes the template index `undefined[key]`; **Vue 2
+  swallows the render error**, the whole microtab row goes blank, and the console stays clean —
+  and the bad value is saved with the next autosave, so a test that leaves it behind poisons the
+  next reload.
+- **A blank region with a clean console means a template expression threw on `undefined`** (16).
+  Before blaming the game or the fix, compare the data against the DOM: `tmp.x.microtabs` has the
+  content (`constructTabFormat` returns an array) while the row is not in `document.body.innerText`
+  → the render, not the data, is at fault → check the injected state's shape.
+- **Count boxes, do not check presence.** A tab that "renders" can hold zero cards
+  (`N-TABSLOTROWS`: the slot wants row numbers, not ids). Assert the number of rendered cards
+  (`document.querySelectorAll(".upg").length`), not that the tab exists.
+
+**Gates after a batch edit.** A `sed` / regex sweep across the mod files is a code change like
+any other and has produced its own defect class: a fix for bare `Decimal(1).div(...)` was applied
+with `s/Decimal(1)\.div/new Decimal(1).div/` and turned two already-correct lines into
+`new new Decimal(1).div(1.5)` — parsed as `new (new Decimal(1).div)(1.5)`, i.e. constructing from
+the `div` method itself, whose `this` has no `.mul`. The load-time smoke stayed green (the line
+sat behind `hasUpgrade()`), and the only gate that noticed was the full simulation, which stopped
+with `this.mul is not a function` at `break_eternity.js:1349`. Rules: after any batch edit, re-run
+the **whole** gate chain (static → smoke → simulator) and grep for the doubled token (`new new`,
+`() ()`); prefer the Edit tool's exact-match replacement over a pattern sweep; and give eval'd
+files a name in stacks (`//# sourceURL=` — the simulator now does) so the crash points at
+`js/layers2.js:39` instead of `eval <anonymous>:39:63`.
 
 ### §5.3 The feel protocol (brief §12)
 

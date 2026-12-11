@@ -46,17 +46,17 @@ source, a one-layer 100-hour monolith, a 16.7-million-layer colour cube, and mor
   stackable **modifiers** (registry v1.1.0) add optional mechanics with hard dependencies:
   `score-attack`, `minigame`, `boss-rush`, `gacha`, `casino`, `story`, and the structural
   `sim`/`board`/`challenges`/`caps`. See `references/design/13`.
-- **The pipeline verifies the game, not just the source.** A 103-rule static checker reads the
+- **The pipeline verifies the game, not just the source.** A 107-rule static checker reads the
   code; a load-time harness runs it, a pacing simulator plays it, and a browser pass reads the
   rendered page (the `dom-audit.js` display audit catches scientific notation, blank hotkey
   lists, rounded multipliers and overflowing cards). All four exist because real briefs kept
   passing every text-level rule and then failing in play.
-- **103-rule static checker** — every hard rule and every regression caught in real
+- **107-rule static checker** — every hard rule and every regression caught in real
   generated games is automated (`scripts/static_checks.js`): Decimal discipline, row
   contiguity, requires monotonicity, dead-end unlock upgrades, self-scaling compounding
   budgets, achievement visibility, **effects that nothing consumes**, unread engine fields,
   flat cost ladders, all-flat gain curves, the three type rules
-  (`T-CLICKABLE`, `T-GRID`, `T-TICKREG`), pattern guardrails from the 63-pattern library
+  (`T-CLICKABLE`, `T-GRID`, `T-TICKREG`), pattern guardrails from the 66-pattern library
   (softcap-segment typos, gacha bus arrays, farm-challenge pairing, implicit globals,
   layer-knockout coverage, per-tick +1 auto-buys), and **D-QLEDGER** — the audit that every
   interview question was actually asked and answered by the user. Rules are gated per type:
@@ -66,7 +66,7 @@ source, a one-layer 100-hour monolith, a 16.7-million-layer colour cube, and mor
 
 | Entry | Use it when | What you get |
 |---|---|---|
-| **One sentence** (default) | You want the pipeline to make the decisions with you, question by question | The nine-question interview, every gate, this project's default look |
+| **One sentence** (default) | You want the pipeline to make the decisions with you, question by question | A structured interview covering theme, scale, pacing, side content, automation, language and endgame — plus a game-type pick and modifier multi-select (see the question ledger); every gate, this project's default look |
 | **`assets/full-prompt-template.md`** | You already know the game you want and would rather write the spec than answer questions | The interview becomes a confirmation pass; every gate unchanged |
 | **`assets/large-game-prompt.md`** — **recommended for large builds** | You want 25+ layers and a game that does **not** look like a default mod tree | A pasted, self-contained prompt: rebuilt background, CSS-drawn icons, redesigned controls and navigation, explicit permission to edit the engine, and a strict chapter-by-chapter delivery format |
 
@@ -141,10 +141,10 @@ questioning, not any gate: filled fields are transcribed verbatim into the quest
 blank fields are still asked, the Q1 recap and the Stage 2 brief are still confirmed by you.
 
 References load **on demand** (`references/core/00–08` engine handbook,
-`references/design/09–15` — 65 design patterns (P1–P65, from the corpus crawl plus full-game
+`references/design/09–16` — 66 design patterns (P1–P66, from the corpus crawl plus full-game
 deep-reads), fun mechanics & content organization (M1–M21), corpus-calibrated numeric design,
-the engine author's own notes, the game-type judgment guide, measurement & harness, and the
-text layer), keeping context small.
+the engine author's own notes, the game-type judgment guide, measurement & harness, the
+text layer, and the engine-known-defects registry), keeping context small.
 
 ## Folder layout
 
@@ -154,10 +154,11 @@ tmt-game-generator/
 ├── references/
 │   ├── core/                 # 00–08: engine + coding handbook (Decimal rules, layers API,
 │   │                         #   components, UI, idioms, pitfalls checklist, real-game catalog)
-│   └── design/               # 09–15: design patterns + blueprints, fun-mechanics handbook,
+│   └── design/               # 09–16: design patterns + blueprints, fun-mechanics handbook,
 │                             #   corpus-calibrated numerics, author's notes, game-type guide,
 │                             #   14 measurement & harness (stage 6 is a measurement),
-│                             #   15 the text layer / localisation beyond a two-way ternary
+│                             #   15 the text layer / localisation beyond a two-way ternary,
+│                             #   16 engine-known defects (v2.7) and their patch status / guards
 ├── assets/
 │   ├── blueprints.json       # small/medium/large progress blueprints (per-field corpus sources)
 │   ├── type-registry.json    # game types: verdict signals, code contracts, rule exemptions,
@@ -178,17 +179,26 @@ tmt-game-generator/
 │       ├── serve.js          #   no-store static server (stage 6.5): Chrome's heuristic cache
 │       │                     #   otherwise keeps serving a pre-fix mod.js — "the fix didn't
 │       │                     #   take" was a whole feedback round
-│       └── simulate.js       #   headless greedy playthrough (stage 6): ports js/game.js's
-│                             #   prestige formulas and reports real pacing numbers;
-│                             #   --probe before knob turns, --save-at exports an
-│                             #   engine-format save for the browser pass
+│       ├── simulate.js       #   headless greedy playthrough (stage 6): ports js/game.js's
+│       │                     #   prestige formulas and reports real pacing numbers;
+│       │                     #   --probe before knob turns, --save-at exports an
+│       │                     #   engine-format save for the browser pass
+│       ├── census.js         #   report tool (not a gate): per-layer component census + the
+│       │                     #   ids no formula reads, separating upgrade from milestone
+│       │                     #   references so a shared id cannot hide a dead effect
+│       ├── dom-audit.js      #   browser-page display audit (stage 6.5, item 6): scientific
+│       │                     #   notation, undefined/NaN/function-source text, overflow, and
+│       │                     #   an empty content grid on the current page
+│       └── grid-audit.js     #   browser-page grid sweep (stage 6.5, item 6): walks every
+│                             #   layer × microtab and counts rendered boxes — catches a whole
+│                             #   game whose tabFormat slots carry ids where rows are expected
 ├── scripts/
 │   ├── classify.js           # game-type scorer (exit 0 routed / 3 ask / 1 error);
 │   │                         #   also reads an existing design brief
 │   ├── scaffold.js           # template copy + mod.js patcher + .tmt-profile.json writer
 │   ├── pack.js               # builds dist/<name>/ — the shippable package the platform
 │   │                         #   requires (frontmatter + directory name must match `name`)
-│   ├── static_checks.js      # 103-rule mod-code checker (FAIL/WARN/PASS report, --json,
+│   ├── static_checks.js      # 107-rule mod-code checker (FAIL/WARN/PASS report, --json,
 │   │                         #   --profile <typeId> | --no-profile)
 │   └── i18n_check.js         # text-layer integrity (missing keys, duplicate language codes,
 │                             #   duplicate endonyms, pack parity, placeholder tokens);
@@ -215,7 +225,7 @@ tmt-game-generator/
 node tests/run_tests.js
 ```
 
-Six smoke groups (158 assertions) should all pass: good fixture clean, bad fixture catches
+Eight smoke groups (177 assertions) should all pass: good fixture clean, bad fixture catches
 every rule with zero false positives, a freshly scaffolded game (from the bundled template)
 passes the checker, the ghost fixture flags exactly the unread engine fields (and does NOT
 flag the valid ones — `completionLimit`, `canComplete`), the type layer routes correctly and
