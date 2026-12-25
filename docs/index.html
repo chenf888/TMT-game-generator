@@ -1,0 +1,786 @@
+<!DOCTYPE html>
+<html lang="en" data-lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="TMT Game Studio (tmt-game-generator): an agent skill that lets your AI design original The Modding Tree incremental games without blueprint quotas, interview ledgers, or template reskins. Verified in a real headless browser.">
+<meta property="og:title" content="TMT Game Studio - Beyond the template tree">
+<meta property="og:description" content="No fixed blueprints. No 8-question interview. Original The Modding Tree games, verified in a real headless Chrome browser with screenshots.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://chenf888.github.io/TMT-game-generator/">
+<title>TMT Game Studio - An agent skill for The Modding Tree</title>
+
+<script>
+(function () {
+  var lang = null;
+  try { lang = localStorage.getItem("tmt-lang"); } catch (e) {}
+  lang = lang === "zh" ? "zh" : "en";
+  document.documentElement.setAttribute("data-lang", lang);
+  document.documentElement.setAttribute("lang", lang === "zh" ? "zh-CN" : "en");
+})();
+</script>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet">
+
+<style>
+/* Brand tokens: TMT black/white, prestige green #4BDC13, amber highlight. One theme, one accent. */
+:root {
+  --bg: #ffffff;
+  --paper: #f5f5f1;
+  --ink: #111310;
+  --muted: #4f554d;
+  --hair: #dcded8;
+  --line: #111310;
+  --green: #4BDC13;
+  --green-dark: #1d6b05;
+  --green-soft: #e9f9e1;
+  --amber: #ffe066;
+  --canvas: #0f1512;
+  --canvas-line: #25332b;
+  --canvas-ink: #e9f4ec;
+  --font-display: "Archivo Black", "Space Grotesk", "Noto Sans SC", sans-serif;
+  --font-sans: "Space Grotesk", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+  --radius: 0px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; scroll-padding-top: 84px; -webkit-text-size-adjust: 100%; }
+body {
+  font-family: var(--font-sans); background: var(--bg); color: var(--ink);
+  font-size: 17px; line-height: 1.65; -webkit-font-smoothing: antialiased; font-synthesis: none;
+}
+h1, h2, h3 { text-wrap: balance; }
+p { text-wrap: pretty; }
+a { color: var(--green-dark); text-underline-offset: 3px; }
+a:focus-visible, button:focus-visible { outline: 3px solid var(--green-dark); outline-offset: 3px; }
+::selection { background: var(--amber); color: var(--ink); }
+
+html[data-lang="en"] .lang-zh { display: none; }
+html[data-lang="zh"] .lang-en { display: none; }
+
+.wrap { max-width: 1220px; margin: 0 auto; padding: 0 28px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; }
+.skip { position: absolute; left: 12px; top: -70px; z-index: 50; background: var(--ink); color: #fff; padding: 10px 16px; text-decoration: none; font-weight: 600; }
+.skip:focus { top: 12px; color: var(--amber); }
+
+/* ---------------- navigation (single line, <=64px, square system) ---------------- */
+.masthead { border-bottom: 1.5px solid var(--line); background: var(--bg); position: sticky; top: 0; z-index: 30; }
+.masthead-inner { min-height: 62px; display: flex; align-items: center; gap: 24px; }
+.brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); flex-shrink: 0; }
+.brand-glyph { width: 26px; height: 26px; background: var(--green); border: 2px solid var(--ink); display: inline-flex; align-items: center; justify-content: center; font-family: var(--font-mono); font-weight: 700; font-size: 14px; }
+.brand strong { font-weight: 700; font-size: 16px; letter-spacing: -0.01em; }
+.masthead nav { margin-left: auto; display: flex; align-items: center; gap: 22px; flex-wrap: nowrap; }
+.masthead nav a { color: var(--ink); text-decoration: none; font-size: 14.5px; font-weight: 500; white-space: nowrap; }
+.masthead nav a:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.nav-gh { border: 1.5px solid var(--line); padding: 6px 12px; font-family: var(--font-mono); font-size: 13px !important; }
+.nav-gh:hover { background: var(--ink); color: #fff !important; text-decoration: none !important; }
+.lang-btn {
+  height: 34px; padding: 0 11px; border: 1.5px solid var(--line); background: var(--bg); color: var(--ink);
+  font-family: var(--font-mono); font-size: 12.5px; font-weight: 600; cursor: pointer; border-radius: var(--radius); white-space: nowrap;
+}
+.lang-btn:hover { background: var(--green-soft); }
+
+/* ---------------- buttons ---------------- */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  height: 48px; padding: 0 22px; border: 2px solid var(--ink); border-radius: var(--radius);
+  font-family: var(--font-sans); font-size: 15.5px; font-weight: 600; text-decoration: none; cursor: pointer;
+  white-space: nowrap; transition: transform .12s ease, background-color .12s ease, box-shadow .12s ease;
+}
+.btn:active { transform: translateY(1px); }
+.btn-primary { background: var(--ink); color: #fff; box-shadow: 4px 4px 0 var(--green); }
+.btn-primary:hover { background: var(--green); color: var(--ink); box-shadow: 4px 4px 0 var(--ink); }
+.btn-secondary { background: var(--bg); color: var(--ink); }
+.btn-secondary:hover { background: var(--paper); }
+
+/* ---------------- hero ---------------- */
+.hero { padding: 52px 0 64px; border-bottom: 1.5px solid var(--line); overflow: hidden; }
+.hero-grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 52px; align-items: center; }
+.eyebrow { font-family: var(--font-mono); font-size: 12.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--green-dark); margin-bottom: 18px; }
+.hero h1 { font-family: var(--font-display); font-size: clamp(40px, 4.6vw, 64px); line-height: 1.06; letter-spacing: -0.025em; font-weight: 400; }
+.hero h1 .hl { background: var(--green); padding: 0 6px; }
+.hero-sub { margin-top: 24px; font-size: 18px; line-height: 1.6; color: var(--muted); max-width: 34em; }
+.hero-sub strong { color: var(--ink); font-weight: 600; }
+.hero-ctas { margin-top: 32px; display: flex; flex-wrap: wrap; gap: 14px; }
+
+/* hero topology specimen panel */
+.specimen { background: var(--canvas); color: var(--canvas-ink); border: 2px solid var(--ink); padding: 20px; box-shadow: 8px 8px 0 var(--paper); }
+.specimen-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1px solid var(--canvas-line); padding-bottom: 12px; margin-bottom: 16px; font-family: var(--font-mono); font-size: 12px; color: #9fb3a6; }
+.specimen-dots { display: flex; gap: 6px; }
+.specimen-dots span { width: 9px; height: 9px; border-radius: 50%; background: #2d4035; display: inline-block; }
+.specimen-dots span:first-child { background: var(--green); }
+.specimen svg { width: 100%; height: 250px; display: block; overflow: visible; }
+.spec-caption { margin-top: 12px; font-family: var(--font-mono); font-size: 12px; color: #9fb3a6; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.spec-caption strong { color: var(--green); font-weight: 600; }
+
+/* ---------------- cut manifesto ---------------- */
+.cut { padding: 72px 0; background: var(--paper); border-bottom: 1.5px solid var(--line); }
+.section-head { max-width: 46em; }
+.section-head h2 { font-family: var(--font-display); font-weight: 400; font-size: clamp(28px, 3.2vw, 42px); line-height: 1.15; letter-spacing: -0.02em; }
+.section-head p { margin-top: 14px; color: var(--muted); font-size: 16.5px; max-width: 40em; }
+.cut-grid { margin-top: 40px; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 40px; align-items: start; }
+.trash-panel { border: 2px solid var(--ink); background: var(--bg); padding: 26px; }
+.trash-panel h3 { font-size: 17px; font-weight: 700; margin-bottom: 16px; display: flex; align-items: center; gap: 10px; }
+.badge-old { font-family: var(--font-mono); font-size: 11px; background: var(--ink); color: #fff; padding: 3px 7px; }
+.trash-tags { display: flex; flex-wrap: wrap; gap: 9px; }
+.trash-tag {
+  font-family: var(--font-mono); font-size: 13px; padding: 6px 10px; border: 1.5px solid #b8bdb4;
+  color: #7a8076; text-decoration: line-through; background: #f8f8f5;
+}
+.manifesto-notes { display: flex; flex-direction: column; gap: 18px; }
+.note-block { border-left: 4px solid var(--green); padding: 4px 0 4px 18px; }
+.note-block h3 { font-size: 19px; font-weight: 700; letter-spacing: -0.01em; }
+.note-block p { margin-top: 4px; color: var(--muted); font-size: 15.5px; }
+.metrics-row { margin-top: 36px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 2px solid var(--ink); background: var(--bg); }
+.metric { padding: 20px 22px; }
+.metric + .metric { border-left: 1.5px solid var(--line); }
+.metric .big { font-family: var(--font-mono); font-size: clamp(22px, 2.6vw, 32px); font-weight: 600; letter-spacing: -0.03em; color: var(--green-dark); white-space: nowrap; }
+.metric .lbl { font-size: 14px; color: var(--muted); margin-top: 4px; }
+
+/* ---------------- topology playground ---------------- */
+.playground { padding: 76px 0; border-bottom: 1.5px solid var(--line); }
+.theme-tabs { margin-top: 32px; display: flex; flex-wrap: wrap; gap: 10px; }
+.theme-tab {
+  border: 1.5px solid var(--line); background: var(--bg); color: var(--ink); height: 42px; padding: 0 16px;
+  font-family: var(--font-sans); font-size: 14.5px; font-weight: 600; cursor: pointer; border-radius: var(--radius);
+}
+.theme-tab[aria-selected="true"] { background: var(--ink); color: #fff; box-shadow: 3px 3px 0 var(--green); }
+.pg-stage { margin-top: 26px; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); border: 2px solid var(--ink); min-height: 420px; }
+.pg-left { background: var(--canvas); color: var(--canvas-ink); padding: 28px; display: flex; flex-direction: column; justify-content: space-between; border-right: 2px solid var(--ink); }
+.pg-kind { font-family: var(--font-mono); font-size: 12px; color: var(--green); letter-spacing: .06em; text-transform: uppercase; }
+.pg-diagram { margin: 22px 0; font-family: var(--font-mono); font-size: 14px; line-height: 1.55; color: #d9f2df; white-space: pre; overflow-x: auto; }
+.pg-loops { font-family: var(--font-mono); font-size: 12.5px; color: #9fb3a6; }
+.pg-right { padding: 28px; background: var(--bg); display: flex; flex-direction: column; justify-content: space-between; gap: 20px; }
+.pg-right h3 { font-size: 24px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.25; }
+.pg-desc { color: var(--muted); font-size: 15.5px; margin-top: 10px; }
+.pg-mechs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.pg-mech { font-size: 12.5px; font-weight: 600; background: var(--green-soft); color: var(--green-dark); border: 1px solid #bfe3ad; padding: 4px 9px; }
+.prompt-box { background: var(--paper); border: 1.5px solid var(--line); padding: 14px 16px; font-size: 14.5px; line-height: 1.55; font-family: var(--font-mono); }
+.copy-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; }
+.copy-hint { font-size: 13px; color: var(--muted); }
+.copy-btn { height: 36px; padding: 0 14px; border: 1.5px solid var(--ink); background: var(--ink); color: #fff; font-family: var(--font-sans); font-size: 13px; font-weight: 600; cursor: pointer; border-radius: var(--radius); white-space: nowrap; }
+.copy-btn:hover { background: var(--green); color: var(--ink); }
+
+/* ---------------- real browser proof ---------------- */
+.proof { padding: 76px 0; background: var(--paper); border-bottom: 1.5px solid var(--line); }
+.proof-grid { margin-top: 36px; display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 32px; align-items: stretch; }
+.shot-frame { border: 2px solid var(--ink); background: var(--canvas); display: flex; flex-direction: column; }
+.shot-tabs { display: flex; gap: 0; border-bottom: 2px solid var(--ink); background: var(--bg); flex-wrap: wrap; }
+.shot-tab { height: 42px; padding: 0 16px; border: none; border-right: 1.5px solid var(--line); background: transparent; color: var(--ink); font-family: var(--font-mono); font-size: 13px; font-weight: 600; cursor: pointer; }
+.shot-tab[aria-selected="true"] { background: var(--green); color: var(--ink); }
+.shot-frame img { width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; object-position: top left; display: block; }
+.shot-caption { padding: 12px 16px; font-family: var(--font-mono); font-size: 12px; color: #b9c7be; border-top: 1px solid var(--canvas-line); }
+.console-card { border: 2px solid var(--ink); background: var(--bg); padding: 24px; display: flex; flex-direction: column; justify-content: space-between; gap: 18px; }
+.console-card h3 { font-size: 19px; font-weight: 700; }
+.console-list { list-style: none; display: flex; flex-direction: column; gap: 12px; }
+.console-list li { font-size: 15px; color: var(--muted); padding-left: 20px; position: relative; }
+.console-list li::before { content: "✓"; position: absolute; left: 0; color: var(--green-dark); font-weight: 700; }
+.console-list li strong { color: var(--ink); font-family: var(--font-mono); font-size: 13.5px; }
+.cmd-block { background: var(--canvas); color: #d9f2df; padding: 14px 16px; font-family: var(--font-mono); font-size: 12.5px; line-height: 1.65; overflow-x: auto; white-space: pre; }
+
+/* ---------------- kept / cut reference ---------------- */
+.kept { padding: 76px 0; border-bottom: 1.5px solid var(--line); }
+.kept-grid { margin-top: 36px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; }
+.kept-col { border: 2px solid var(--ink); padding: 26px; }
+.kept-col.cut-col { background: var(--paper); }
+.kept-col h3 { font-size: 18px; font-weight: 700; margin-bottom: 18px; }
+.kept-items { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.kept-item { border-top: 2px solid var(--ink); padding-top: 10px; }
+.kept-col.cut-col .kept-item { border-top-color: #b8bdb4; }
+.kept-item strong { display: block; font-size: 15px; font-family: var(--font-mono); word-break: break-word; }
+.kept-col.cut-col .kept-item strong { text-decoration: line-through; color: #7a8076; }
+.kept-item span { font-size: 14px; color: var(--muted); display: block; margin-top: 4px; line-height: 1.5; }
+
+/* ---------------- install ---------------- */
+.install { padding: 76px 0 88px; }
+.install-grid { margin-top: 36px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 44px; align-items: start; }
+.install-steps { display: flex; flex-direction: column; gap: 20px; }
+.i-step { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 14px; align-items: start; }
+.i-num { width: 32px; height: 32px; background: var(--green); border: 2px solid var(--ink); font-family: var(--font-mono); font-size: 14px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+.i-step h3 { font-size: 17px; font-weight: 700; margin-bottom: 4px; }
+.i-step p { font-size: 14.5px; color: var(--muted); }
+.code-card { border: 2px solid var(--ink); background: var(--canvas); color: var(--canvas-ink); }
+.code-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid var(--canvas-line); font-family: var(--font-mono); font-size: 12px; color: #9fb3a6; }
+.code-head button { background: transparent; color: var(--green); border: 1px solid var(--canvas-line); padding: 4px 10px; font-family: var(--font-mono); font-size: 12px; cursor: pointer; }
+.code-head button:hover { border-color: var(--green); }
+.code-body { padding: 18px 18px; font-family: var(--font-mono); font-size: 13.5px; line-height: 1.8; white-space: pre; overflow-x: auto; }
+.code-body .c { color: #7e9487; }
+.code-body .g { color: var(--green); }
+.try-prompts { margin-top: 24px; }
+.try-prompts h3 { font-size: 15px; font-weight: 700; margin-bottom: 10px; color: var(--ink); }
+.try-chip { display: block; width: 100%; text-align: left; border: 1.5px solid var(--hair); background: var(--paper); padding: 11px 14px; margin-bottom: 8px; font-family: var(--font-sans); font-size: 14.5px; color: var(--ink); cursor: pointer; border-radius: var(--radius); }
+.try-chip:hover { border-color: var(--ink); background: var(--green-soft); }
+
+/* ---------------- footer ---------------- */
+footer { border-top: 1.5px solid var(--line); background: var(--paper); padding: 36px 0 52px; }
+.foot-inner { display: flex; justify-content: space-between; align-items: flex-start; gap: 32px; flex-wrap: wrap; }
+footer p { font-size: 13.5px; color: var(--muted); max-width: 48em; }
+footer p + p { margin-top: 6px; }
+.foot-links { display: flex; gap: 20px; font-size: 14px; font-weight: 600; }
+
+/* ---------------- responsive ---------------- */
+@media (max-width: 980px) {
+  .masthead-inner { gap: 12px; }
+  .masthead nav { gap: 14px; }
+  .masthead nav a.hide-md { display: none; }
+  .hero-grid, .cut-grid, .pg-stage, .proof-grid, .kept-grid, .install-grid { grid-template-columns: 1fr; }
+  .pg-left { border-right: none; border-bottom: 2px solid var(--ink); }
+  .hero { padding-top: 36px; }
+}
+/* Prevent <pre> / long mono text from expanding CSS Grid tracks past viewport width */
+.hero-grid > *, .cut-grid > *, .pg-stage > *, .proof-grid > *, .kept-grid > *, .install-grid > *,
+.code-card, .shot-frame, .specimen, .trash-panel { min-width: 0; }
+pre, .pg-diagram, .cmd-block { max-width: 100%; }
+
+@media (max-width: 640px) {
+  .wrap { padding: 0 18px; }
+  .masthead-inner { min-height: 58px; flex-wrap: nowrap; padding: 0; }
+  .masthead nav { margin-left: auto; gap: 10px; width: auto; flex-wrap: nowrap; }
+  .masthead nav a.hide-md { display: none; }
+  .nav-gh { padding: 5px 8px; font-size: 12px !important; }
+  .lang-btn { height: 32px; padding: 0 8px; font-size: 12px; }
+  .brand strong span.sub-hide { display: none; }
+  .hero h1 { font-size: 38px; }
+  .hero-ctas .btn { width: 100%; }
+  .metrics-row { grid-template-columns: 1fr; }
+  .metric + .metric { border-left: none; border-top: 1.5px solid var(--line); }
+  .kept-items { grid-template-columns: 1fr; }
+  .pg-left, .pg-right { padding: 20px; }
+  .pg-diagram { font-size: 11px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main"><span class="lang-en">Skip to content</span><span class="lang-zh">跳到正文</span></a>
+
+<header class="masthead">
+  <div class="wrap masthead-inner">
+    <a class="brand" href="#top" aria-label="TMT Game Studio home">
+      <span class="brand-glyph" aria-hidden="true">T</span>
+      <strong>TMT <span class="sub-hide">Game Studio</span></strong>
+    </a>
+    <nav aria-label="Primary">
+      <a href="#playground" class="hide-md"><span class="lang-en">Playground</span><span class="lang-zh">结构实验</span></a>
+      <a href="#proof" class="hide-md"><span class="lang-en">Proof</span><span class="lang-zh">实机验证</span></a>
+      <a href="#install" class="hide-md"><span class="lang-en">Install</span><span class="lang-zh">安装</span></a>
+      <a class="nav-gh" href="https://github.com/chenf888/TMT-game-generator" rel="noopener">GitHub</a>
+      <button class="lang-btn" id="langToggle" type="button" aria-label="Switch language">中文 / EN</button>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <!-- ================= HERO ================= -->
+  <section class="hero" id="top" style="border-top: none;">
+    <div class="wrap hero-grid">
+      <div>
+        <p class="eyebrow"><span class="lang-en">Agent skill · The Modding Tree v2.7</span><span class="lang-zh">Agent 技能 · 基于 The Modding Tree v2.7</span></p>
+        <h1>
+          <span class="lang-en">Beyond the<br><span class="hl">template</span> tree.</span>
+          <span class="lang-zh">跳出模板，<br>造<span class="hl">真正</span>的游戏。</span>
+        </h1>
+        <p class="hero-sub">
+          <span class="lang-en">No fixed blueprints, no 8-question interview. Your AI designs original <strong>The Modding Tree</strong> games and proves them in a <strong>real browser</strong>.</span>
+          <span class="lang-zh">没有固定蓝图，没有 8 题问卷。让 AI 自由设计原创 <strong>The Modding Tree</strong> 游戏，并在<strong>真实浏览器</strong>里实测与看截图。</span>
+        </p>
+        <div class="hero-ctas">
+          <a class="btn btn-primary" href="#install"><span class="lang-en">Install the skill</span><span class="lang-zh">立即安装</span></a>
+          <a class="btn btn-secondary" href="https://github.com/chenf888/TMT-game-generator" rel="noopener"><span class="lang-en">View source</span><span class="lang-zh">查看源码</span></a>
+        </div>
+      </div>
+
+      <div class="specimen" aria-label="Different topologies generated from different themes">
+        <div class="specimen-bar">
+          <span>topology_specimen.js</span>
+          <span class="specimen-dots" aria-hidden="true"><span></span><span></span><span></span></span>
+        </div>
+        <svg id="heroTreeSvg" viewBox="0 0 460 250" role="img" aria-label="Tree topology preview"></svg>
+        <div class="spec-caption">
+          <span id="specLabel">HUB-AND-SPOKE · no main tree</span>
+          <strong id="specLayers">5 nodes</strong>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= CUT MANIFESTO ================= -->
+  <section class="cut" id="why">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow">Release 1.4.0</p>
+        <h2><span class="lang-en">Old TMTGG enforced rules. 1.4.0 sets the model free.</span><span class="lang-zh">旧 TMTGG 叠加规则。1.4.0 把创作力还给模型。</span></h2>
+        <p><span class="lang-en">Quotas meant every theme came out as normal opener, branch, static floors, and an achievement strip with new nouns. We cut the scaffolding that forced it.</span><span class="lang-zh">配额让每个主题最后都变成「普通层开根、分支、静态楼层、成就条」只换名字。我们删掉了逼它这么写的脚手架。</span></p>
+      </div>
+
+      <div class="cut-grid">
+        <div class="trash-panel">
+          <h3><span class="badge-old">REMOVED</span><span class="lang-en">Deleted from the skill</span><span class="lang-zh">已彻底移除</span></h3>
+          <div class="trash-tags" aria-label="Removed rules and files">
+            <span class="trash-tag">blueprints.json</span>
+            <span class="trash-tag">fun-quota.json</span>
+            <span class="trash-tag">type-registry.json</span>
+            <span class="trash-tag">D-QLEDGER</span>
+            <span class="trash-tag">Q1–Q8 interview</span>
+            <span class="trash-tag">23 brief self-checks</span>
+            <span class="trash-tag">≥10 upgrades/layer</span>
+            <span class="trash-tag">K1 effect quotas</span>
+            <span class="trash-tag">classify.js</span>
+            <span class="trash-tag">simulate.js port</span>
+            <span class="trash-tag">N-FACTORY ban</span>
+            <span class="trash-tag">no-engine-edits rule</span>
+          </div>
+        </div>
+        <div class="manifesto-notes">
+          <div class="note-block">
+            <h3><span class="lang-en">A full spec means zero questions</span><span class="lang-zh">有完整设定，就绝不问问卷</span></h3>
+            <p><span class="lang-en">Paste your design and the model restates the loop in 3–5 sentences and starts building. Given only a theme, it proposes an opinionated design and prototypes it.</span><span class="lang-zh">你贴设计稿，模型用 3–5 句话概括循环就直接动工。只给主题，它会提出一个有主见的设计并直接做原型。</span></p>
+          </div>
+          <div class="note-block">
+            <h3><span class="lang-en">Engine edits and factories are welcome</span><span class="lang-zh">允许改引擎，允许工厂造层</span></h3>
+            <p><span class="lang-en">Single-layer epics, board minigames, radial hubs, custom CSS, or patched engine components. Runtime tests judge the game, not regex on literals.</span><span class="lang-zh">单层史诗、棋盘小游戏、中心辐射、自定义 CSS 或修改引擎组件都可以。用运行时测试判断游戏，而不是用正则死抠字面量。</span></p>
+          </div>
+        </div>
+      </div>
+
+      <div class="metrics-row">
+        <div class="metric"><div class="big">61 KB → 16 KB</div><div class="lbl"><span class="lang-en">SKILL.md size after rewrite</span><span class="lang-zh">SKILL.md 体积变化</span></div></div>
+        <div class="metric"><div class="big">~9,500 lines</div><div class="lbl"><span class="lang-en">Net quota &amp; ledger code removed</span><span class="lang-zh">净删配额与台账代码行数</span></div></div>
+        <div class="metric"><div class="big">0 npm packages</div><div class="lbl"><span class="lang-en">Real Chrome driven via built-in WebSocket</span><span class="lang-zh">用 Node 内置 WebSocket 驱动真 Chrome</span></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= TOPOLOGY PLAYGROUND ================= -->
+  <section class="playground" id="playground">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow"><span class="lang-en">Interactive</span><span class="lang-zh">交互演示</span></p>
+        <h2><span class="lang-en">Different themes should build different games.</span><span class="lang-zh">不同主题，理应长出完全不同的游戏。</span></h2>
+        <p><span class="lang-en">Click a theme to see a structural sketch and a one-line prompt you can hand to your agent. None of these uses a fixed small/medium/large blueprint.</span><span class="lang-zh">点击主题查看结构草图与一句话提示词。以下结构都不套用固定的「小 / 中 / 大」蓝图。</span></p>
+      </div>
+
+      <div class="theme-tabs" role="tablist" aria-label="Theme examples">
+        <button class="theme-tab" role="tab" aria-selected="true" data-theme="0">Abyssal Ferment</button>
+        <button class="theme-tab" role="tab" aria-selected="false" data-theme="1">Cartographer's Ink</button>
+        <button class="theme-tab" role="tab" aria-selected="false" data-theme="2">Brass Foundry</button>
+        <button class="theme-tab" role="tab" aria-selected="false" data-theme="3">Tideline Observatory</button>
+      </div>
+
+      <div class="pg-stage">
+        <div class="pg-left">
+          <div>
+            <div class="pg-kind" id="pgKind">Microbial Ecology · single-hub loop</div>
+            <pre class="pg-diagram" id="pgDiagram"></pre>
+          </div>
+          <div class="pg-loops" id="pgLoops"></div>
+        </div>
+        <div class="pg-right">
+          <div>
+            <h3 id="pgTitle">Abyssal Ferment</h3>
+            <p class="pg-desc" id="pgDesc"></p>
+            <div class="pg-mechs" id="pgMechs"></div>
+          </div>
+          <div>
+            <div class="prompt-box" id="pgPrompt"></div>
+            <div class="copy-row">
+              <span class="copy-hint"><span class="lang-en">Paste directly into your agent</span><span class="lang-zh">可直接发给 AI 编程助手</span></span>
+              <button class="copy-btn" id="pgCopyBtn" type="button">Copy prompt</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= REAL BROWSER PROOF ================= -->
+  <section class="proof" id="proof">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow">Real engine, real Chrome</p>
+        <h2><span class="lang-en">Verified by playing, not by porting formulas.</span><span class="lang-zh">靠真实游玩验证，而不是重写公式去猜。</span></h2>
+        <p><span class="lang-en">v1.4 drops the old Node simulator that re-implemented prestige math. A zero-dependency CDP driver plays the actual engine in headless Chrome and saves screenshots for the model to inspect.</span><span class="lang-zh">1.4 删除了重抄声望公式的旧 Node 模拟器。零依赖 CDP 工具直接在无头 Chrome 里驱动真实引擎，并保存截图供模型亲眼查看。</span></p>
+      </div>
+
+      <div class="proof-grid">
+        <div class="shot-frame">
+          <div class="shot-tabs" role="tablist" aria-label="Game screenshots">
+            <button class="shot-tab" role="tab" aria-selected="true" data-shot="0">game-tree.png</button>
+            <button class="shot-tab" role="tab" aria-selected="false" data-shot="1">game-tide.png</button>
+            <button class="shot-tab" role="tab" aria-selected="false" data-shot="2">game-lighthouse.png</button>
+          </div>
+          <img id="proofImg" src="assets/game-tree.png" alt="Screenshot captured by verify_browser.js from an English TMT game running in headless Chrome" width="1600" height="1000" loading="lazy">
+          <div class="shot-caption" id="shotCaption">Captured in real headless Chrome by verify_browser.js (The Tideline Observatory demo)</div>
+        </div>
+
+        <div class="console-card">
+          <div>
+            <h3>node tools/verify_browser.js</h3>
+            <ul class="console-list" style="margin-top: 14px;">
+              <li><strong>Boot &amp; console</strong> <span class="lang-en">- Vue mounted, __bootErrors empty, no runtime exceptions or failed requests.</span><span class="lang-zh">：Vue 挂载成功，无报错、无未捕获异常、无资源 404。</span></li>
+              <li><strong>Real economy play</strong> <span class="lang-en">- Calls gameLoop(dt), doReset(), buyUpg() and buyBuyable() directly.</span><span class="lang-zh">：直接调用引擎原函数加速试玩，测首购与解锁节奏。</span></li>
+              <li><strong>DOM &amp; grid audit</strong> <span class="lang-en">- Catches NaN text, raw function source, and blank grids on every subtab.</span><span class="lang-zh">：抓出 NaN、源码外显和每个子标签下的空组件网格。</span></li>
+              <li><strong>Save round-trip</strong> <span class="lang-en">- Runs save(), reloads the page, and verifies values survive.</span><span class="lang-zh">：执行存档、刷新页面，验证数值完好无损。</span></li>
+              <li><strong>Custom scripts</strong> <span class="lang-en">- --custom playtest.js clicks real DOM buttons for bespoke minigames.</span><span class="lang-zh">：支持自定义脚本点击真实 DOM 按钮测试小游戏。</span></li>
+            </ul>
+          </div>
+          <div class="cmd-block">[OK] boot: game booted, Vue mounted
+[OK] save-roundtrip: values preserved
+Summary: 0 PASS, 0 WARN, 0 FAIL
+Screenshots: tools/shots/*.png</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= KEPT VS CUT ================= -->
+  <section class="kept" id="kept">
+    <div class="wrap">
+      <div class="section-head">
+        <h2><span class="lang-en">Cut the bureaucracy. Keep the hard-won facts.</span><span class="lang-zh">砍掉官僚流程，保留血泪换来的事实。</span></h2>
+        <p><span class="lang-en">Every rule in 1.4 protects math, saves, resets or rendering. Everything about taste belongs to your game.</span><span class="lang-zh">1.4 留下的每条规则只保护数学、存档、重置与渲染。品味完全属于游戏本身。</span></p>
+      </div>
+
+      <div class="kept-grid">
+        <div class="kept-col">
+          <h3><span class="lang-en">Kept and strengthened</span><span class="lang-zh">留下并强化</span></h3>
+          <div class="kept-items">
+            <div class="kept-item"><strong>Core static checks</strong><span><span class="lang-en">Only technical defects by default; --full is optional advice.</span><span class="lang-zh">默认只查技术故障，旧设计建议需显式开启。</span></span></div>
+            <div class="kept-item"><strong>smoke.js Pass A + B</strong><span><span class="lang-en">Runs real effect() bodies behind ownership gates; factory-friendly.</span><span class="lang-zh">真跑满存档分支下的 effect()，支持工厂生成层。</span></span></div>
+            <div class="kept-item"><strong>F1–F40 engine facts</strong><span><span class="lang-en">40 real TMT v2.7 traps (reset keep lists, Decimal, grid ids) preserved.</span><span class="lang-zh">保留 40 条真实引擎陷阱（重置保留列表、Decimal、网格 id）。</span></span></div>
+            <div class="kept-item"><strong>Patched v2.7 template</strong><span><span class="lang-en">Offline Vue 2.7.16, loader ordering, buyMax, grid rowRange(), commaFormat ≥9e15.</span><span class="lang-zh">离线 Vue、加载顺序、buyMax、网格行数与格式化修复全部内置。</span></span></div>
+            <div class="kept-item"><strong>Acamaeda's notes</strong><span><span class="lang-en">Cost before softcaps, real choices, pacing wisdom as craft guidance.</span><span class="lang-zh">作者关于成本优先于软上限、真实选择等设计智慧（作为指导而非铁律）。</span></span></div>
+            <div class="kept-item"><strong>Design craft guides</strong><span><span class="lang-en">6 focused docs on theme-as-mechanics, visual identity, i18n and verification.</span><span class="lang-zh">6 份聚焦主题机制、视觉识别、多语言与验证的精炼手册。</span></span></div>
+          </div>
+        </div>
+
+        <div class="kept-col cut-col">
+          <h3><span class="lang-en">Cut and removed</span><span class="lang-zh">砍掉的枷锁</span></h3>
+          <div class="kept-items">
+            <div class="kept-item"><strong>Mandatory interview</strong><span><span class="lang-en">No forced 8 questions or user-confirmation ledger gates.</span><span class="lang-zh">不再强制问满 8 个问题或写用户确认回执。</span></span></div>
+            <div class="kept-item"><strong>Blueprint quotas</strong><span><span class="lang-en">No required layer counts, shop layers or update() floors.</span><span class="lang-zh">不再强制的层数、商店层或 update() 层数下限。</span></span></div>
+            <div class="kept-item"><strong>Effect-kind quotas</strong><span><span class="lang-en">No K1 share cap or ≥3 non-K1 kinds per layer.</span><span class="lang-zh">不再限制平乘占比或每层非平乘种类数。</span></span></div>
+            <div class="kept-item"><strong>Type classifier gates</strong><span><span class="lang-en">No passive/active labels forbidding component combinations.</span><span class="lang-zh">不再用主被动标签禁用组件组合。</span></span></div>
+            <div class="kept-item"><strong>Ported simulator</strong><span><span class="lang-en">No formula-drift simulate.js or paste-into-console handoffs.</span><span class="lang-zh">不再有公式漂移的模拟器或让用户去控制台粘贴脚本。</span></span></div>
+            <div class="kept-item"><strong>Stock-look lock-in</strong><span><span class="lang-en">No engine-edit taboo, no mandatory black Lucida Console aesthetic.</span><span class="lang-zh">不再禁改引擎，也不强制黑底终端默认外观。</span></span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= INSTALL ================= -->
+  <section class="install" id="install">
+    <div class="wrap">
+      <div class="section-head">
+        <h2><span class="lang-en">Install in one command</span><span class="lang-zh">一行命令完成安装</span></h2>
+        <p><span class="lang-en">Build the conformant package, then copy the tmt-game-generator folder into your agent's skills directory. Requires Node 18+ (Node 22+ and Chrome/Edge for headless browser verification).</span><span class="lang-zh">构建标准技能目录，再把 tmt-game-generator 文件夹复制进你的 Agent 技能目录。需要 Node 18+（浏览器实测需要 Node 22+ 和 Chrome/Edge）。</span></p>
+      </div>
+
+      <div class="install-grid">
+        <div class="install-steps">
+          <div class="i-step">
+            <span class="i-num">1</span>
+            <div><h3><span class="lang-en">Clone and pack</span><span class="lang-zh">拉取并打包</span></h3><p><span class="lang-en">pack.js creates dist/tmt-game-generator with the correct skill folder name.</span><span class="lang-zh">pack.js 会在 dist 下生成符合平台命名规范的 tmt-game-generator。</span></p></div>
+          </div>
+          <div class="i-step">
+            <span class="i-num">2</span>
+            <div><h3><span class="lang-en">Copy to your skills folder</span><span class="lang-zh">复制到技能目录</span></h3><p>Claude Code: <code>~/.claude/skills/tmt-game-generator/</code><br>Codex / shared: <code>~/.agents/skills/tmt-game-generator/</code><br>Project level: <code>&lt;repo&gt;/.agents/skills/tmt-game-generator/</code></p></div>
+          </div>
+          <div class="i-step">
+            <span class="i-num">3</span>
+            <div><h3><span class="lang-en">Say one sentence, or paste a spec</span><span class="lang-zh">一句话开局，或直接粘贴设计稿</span></h3><p><span class="lang-en">Also works on existing TMT games: ask to rebalance, debug or extend without running the scaffolder over your files.</span><span class="lang-zh">也能直接改已有的 TMT 游戏：调数值、修 bug 或加系统，不会覆盖你的工程。</span></p></div>
+          </div>
+          <div class="try-prompts">
+            <h3><span class="lang-en">Try a prompt (click to copy)</span><span class="lang-zh">试试这些提示词（点击复制）</span></h3>
+            <button class="try-chip" type="button" data-copy-en="Make me an incremental game about deep-sea bioluminescence, mostly dark and atmospheric, with a real light-spectrum mechanic." data-copy-zh="帮我做一个深海发光生物主题的增量游戏，整体氛围幽暗沉浸，要有一个真正围绕光谱频率设计的玩法机制。">
+              <span class="lang-en">"Make me an incremental game about deep-sea bioluminescence…"</span><span class="lang-zh">"帮我做一个深海发光生物主题的增量游戏……"</span>
+            </button>
+            <button class="try-chip" type="button" data-copy-en="Design a single-layer TMT game about composing polyphonic music where each voice is a rule you rewrite. Use a custom visual theme, no generic black background." data-copy-zh="设计一个单层的复调音乐主题 TMT 游戏，每个声部是一条可以被改写的规则。用专属视觉主题，不要默认黑底。">
+              <span class="lang-en">"Design a single-layer TMT game about composing polyphonic music…"</span><span class="lang-zh">"设计一个单层的复调音乐主题 TMT 游戏……"</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="code-card">
+          <div class="code-head">
+            <span>bash</span>
+            <button type="button" data-copy-target="installCmd">Copy</button>
+          </div>
+          <pre class="code-body" id="installCmd"><span class="c"># 1. Clone the repository</span>
+git clone https://github.com/chenf888/TMT-game-generator.git
+cd TMT-game-generator
+
+<span class="c"># 2. Build the package into ./dist</span>
+node scripts/pack.js
+
+<span class="c"># 3. Copy into your skills directory</span>
+<span class="c"># macOS / Linux (Claude Code example):</span>
+cp -r dist/tmt-game-generator ~/.claude/skills/
+
+<span class="c"># 4. Optional: run the full test suite</span>
+<span class="c"># (includes a real Chrome pass if Node 22+ &amp; Chrome are installed)</span>
+node tests/run_tests.js</pre>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap foot-inner">
+    <div>
+      <p><span class="lang-en">MIT license for the skill and tooling. Bundled engine: The Modding Tree v2.7, MIT © 2020 Acamaeda; Prestige Tree, MIT © 2020 Jacorb. Vue 2.7.16 is bundled locally so games boot offline.</span><span class="lang-zh">技能与工具采用 MIT 许可证。内置引擎：The Modding Tree v2.7（MIT © 2020 Acamaeda）；Prestige Tree（MIT © 2020 Jacorb）。Vue 2.7.16 已本地化，游戏可离线启动。</span></p>
+      <p><span class="lang-en">Screenshots on this page were captured in real headless Chrome by verify_browser.js.</span><span class="lang-zh">本页截图均由 verify_browser.js 在真实无头 Chrome 中实机截取。</span></p>
+    </div>
+    <div class="foot-links">
+      <a href="https://github.com/chenf888/TMT-game-generator" rel="noopener">GitHub</a>
+      <a href="https://github.com/chenf888/TMT-game-generator/blob/main/README.md" rel="noopener">README</a>
+      <a href="https://github.com/chenf888/TMT-game-generator/issues" rel="noopener">Issues</a>
+    </div>
+  </div>
+</footer>
+
+<script>
+(function () {
+  // Language toggle
+  var TITLES = {
+    en: "TMT Game Studio - An agent skill for The Modding Tree",
+    zh: "TMT Game Studio - 跳出模板的 The Modding Tree 游戏技能"
+  };
+  function currentLang() { return document.documentElement.getAttribute("data-lang") === "zh" ? "zh" : "en"; }
+  function applyLang(lang) {
+    document.documentElement.setAttribute("data-lang", lang);
+    document.documentElement.setAttribute("lang", lang === "zh" ? "zh-CN" : "en");
+    document.title = TITLES[lang];
+    try { localStorage.setItem("tmt-lang", lang); } catch (e) {}
+  }
+  applyLang(currentLang());
+  document.getElementById("langToggle").addEventListener("click", function () {
+    applyLang(currentLang() === "zh" ? "en" : "zh");
+  });
+
+  // Hero specimen cycle (SVG nodes & edges, auto-cycles gently, respects reduced motion)
+  var SHAPES = [
+    { label: "HUB-AND-SPOKE · no main tree", count: "5 nodes",
+      nodes: [[230,125,32,"hub"],[100,55,23,""],[360,55,23,""],[80,195,23,""],[380,195,23,""]],
+      edges: [[0,1],[0,2],[0,3],[0,4]] },
+    { label: "MONOLITH · 1 deep layer, 4 eras", count: "1 layer",
+      nodes: [[230,125,52,"era"]],
+      edges: [] },
+    { label: "CONSTELLATION · parallel branches", count: "7 nodes",
+      nodes: [[65,125,22,"a"],[165,60,22,""],[165,190,22,""],[265,60,22,""],[265,190,22,""],[365,125,24,""],[415,125,18,""]],
+      edges: [[0,1],[0,2],[1,3],[2,4],[3,5],[4,5],[5,6]] },
+    { label: "STACK · sedimentary depth", count: "4 strata",
+      nodes: [[230,32,20,"s1"],[230,94,20,"s2"],[230,156,20,"s3"],[230,218,20,"s4"]],
+      edges: [[0,1],[1,2],[2,3]] }
+  ];
+  var svg = document.getElementById("heroTreeSvg");
+  function drawShape(idx) {
+    var s = SHAPES[idx];
+    var parts = [];
+    s.edges.forEach(function (e) {
+      var a = s.nodes[e[0]], b = s.nodes[e[1]];
+      parts.push('<line x1="' + a[0] + '" y1="' + a[1] + '" x2="' + b[0] + '" y2="' + b[1] + '" stroke="#3d5c4b" stroke-width="3"/>');
+    });
+    s.nodes.forEach(function (n, i) {
+      var fill = i === 0 || n[3] === "hub" || n[3] === "era" ? "#4BDC13" : "#9fc6d8";
+      var col = fill === "#4BDC13" ? "#0f1512" : "#0f1512";
+      parts.push('<circle cx="' + n[0] + '" cy="' + n[1] + '" r="' + n[2] + '" fill="' + fill + '" stroke="#0f1512" stroke-width="3"/>');
+      parts.push('<text x="' + n[0] + '" y="' + (n[1] + 4) + '" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700" fill="' + col + '">' + (n[3].length <= 2 ? n[3] : n[3].slice(0,3)) + '</text>');
+    });
+    svg.innerHTML = parts.join("");
+    document.getElementById("specLabel").textContent = s.label;
+    document.getElementById("specLayers").textContent = s.count;
+  }
+  var shapeIdx = 0;
+  drawShape(shapeIdx);
+  var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!reduceMotion) {
+    setInterval(function () { shapeIdx = (shapeIdx + 1) % SHAPES.length; drawShape(shapeIdx); }, 3600);
+  }
+
+  // Topology playground data
+  var THEMES = [
+    {
+      kindEn: "Microbial Ecology · single-hub loop", kindZh: "微生物生态 · 单中心循环",
+      title: "Abyssal Ferment",
+      descEn: "You do not climb a tree of prestige points. You tend a living culture inside one deep layer: feed substrates, watch yeast strains compete, and bottle at peak flavor before the batch sours. Bottling resets the vat but mutates strain genes.",
+      descZh: "不再是爬一层声望点树。你在一层极深的培养罐里照料菌群：投入底物、观察酵母株竞争，在风味巅峰装瓶。装瓶重置酒罐，但让菌株基因发生变异。",
+      mechsEn: ["One-layer monolith", "Living culture balance", "Bottling harvest ritual", "Strain genome mutations"],
+      mechsZh: ["单层大纵深", "菌群动态平衡", "巅峰装瓶仪式", "菌株基因变异"],
+      loops: "Substrates -> feeding ratio -> ester profile -> bottle score -> gene pool",
+      promptEn: "Design a single-layer incremental game about deep-sea fermentation using TMT. No standard prestige tree: one rich custom layer with strain balance, feeding ratios, a bottling ritual and genetic mutations. Dark bioluminescent aesthetic.",
+      promptZh: "用 TMT 设计一个深海发酵题材的单层增量游戏。不要标准声望树：一个内容极深的自定义层，包含菌群平衡、投料比例、装瓶仪式与基因突变。深海荧光视觉风格。"
+    },
+    {
+      kindEn: "Cartography · constellation of regions", kindZh: "地理测绘 · 区域星图",
+      title: "Cartographer's Ink",
+      descEn: "Each newly charted coastline is a node on an interactive map, unlocked by survey thresholds rather than linear rows. Ink dilutes across regions you have already mapped; prestige is printing a folio and redrawing the world to a grander scale.",
+      descZh: "每片新测绘的海岸线都是互动地图上的一个节点，靠勘测阈值解锁而非线性行数。墨水在已绘制的区域间稀释；声望行为是刊印图集，把整个世界重绘到更宏大的尺度。",
+      mechsEn: ["Custom map treeLayout", "Non-linear survey unlocks", "Resource dilution mechanic", "Folio print reset"],
+      mechsZh: ["自定义地图拓扑", "非线性勘测解锁", "墨水稀释机制", "刊印图集重置"],
+      loops: "Survey triangulation -> coastline nodes -> ink flow -> folio editions -> world scale",
+      promptEn: "Build a cartography incremental game on TMT where regions form a branching constellation unlocked by survey thresholds, ink flows between mapped regions, and printing a folio expands the world scale. Use parchment and copperplate engraving styling.",
+      promptZh: "用 TMT 做一个地理测绘题材增量游戏：各区域以星图分支结构按勘测阈值解锁，墨水在已绘区域间流动，刊印图集扩大世界尺度。视觉用羊皮纸与铜版蚀刻画风。"
+    },
+    {
+      kindEn: "Metallurgy · board + furnace tick", kindZh: "冶金铸造 · 棋盘与熔炉",
+      title: "Brass Foundry",
+      descEn: "A 5x5 grid of alloy crucibles. You combine metals on the grid while furnace temperature follows a thermal curve with hysteresis. Too hot and alloys burn off; cold molds waste crucibles. Higher furnaces automate thermal regulation, never the alloy recipe.",
+      descZh: "一块 5×5 合金坩埚棋盘。你在棋盘上配比金属，而熔炉温度按带滞后的热曲线变化。过热合金烧损，冷模浪费坩埚。更高级的熔炉层接管的是温控自动化，而不是替你做配方决策。",
+      mechsEn: ["5x5 alloy grid", "Thermal hysteresis tick", "Recipe discovery", "Cross-layer furnace control"],
+      mechsZh: ["5×5 合金棋盘", "热滞后温度曲线", "配方探索", "跨层熔炉控制"],
+      loops: "Ore feed -> thermal curve -> grid crucible reactions -> alloy purity -> furnace line",
+      promptEn: "Create a metallurgy incremental game in TMT built around a 5x5 crucible grid and a real furnace temperature curve with overheating risk. Alloying is manual discovery; automation layers regulate heat and logistics. Industrial brass and soot styling.",
+      promptZh: "用 TMT 做一个冶金题材增量游戏，围绕 5×5 坩埚棋盘和有过热风险的真实炉温曲线展开。配方的合金化靠手动探索，后续自动化层负责控温与物流。黄铜与煤灰工业风视觉。"
+    },
+    {
+      kindEn: "Oceanography · instrument dashboard", kindZh: "海洋观测 · 仪器仪表盘",
+      title: "Tideline Observatory",
+      descEn: "No classic tree view: layoutInfo.showTree = false turns the page into a side-navigated instrument console. Live gauges and bars respond to lunar cycles in update(diff); side stations (lighthouse, reef, buoy chain) reset independently and feed calibration.",
+      descZh: "关闭默认右侧树视图（layoutInfo.showTree = false），整页变成左侧导航的仪器控制台。实时仪表与进度条随月相周期在 update(diff) 中运转；灯塔、暗礁等观测站独立重置并反哺校准。",
+      mechsEn: ["Custom side-nav layout", "Lunar-cycle gauges", "Independent stations", "Bespoke ocean CSS"],
+      mechsZh: ["左侧仪器台布局", "月相周期仪表", "独立观测站点", "深海专属 CSS"],
+      loops: "Lunar phase -> tide curve -> buoy harvest -> station oil -> clock calibration",
+      promptEn: "Build a dark oceanic observatory game on TMT with showTree = false and a custom side navigation console. Use live bars, lunar-cycle update ticks and several independent station layers. Include a bespoke deep-sea CSS theme and verify it in headless Chrome.",
+      promptZh: "用 TMT 做一个幽暗海洋观测站题材游戏，关闭 showTree 改成左侧导航控制台。用实时进度条、月相周期 update 和多个独立观测站层。配深海专属 CSS，并用无头 Chrome 实测验证。"
+    }
+  ];
+  var activeTheme = 0;
+  function renderTheme(i) {
+    activeTheme = i;
+    var t = THEMES[i];
+    var zh = currentLang() === "zh";
+    document.querySelectorAll(".theme-tab").forEach(function (b, idx) { b.setAttribute("aria-selected", idx === i ? "true" : "false"); });
+    document.getElementById("pgKind").textContent = zh ? t.kindZh : t.kindEn;
+    document.getElementById("pgTitle").textContent = t.title;
+    document.getElementById("pgDesc").textContent = zh ? t.descZh : t.descEn;
+    document.getElementById("pgPrompt").textContent = zh ? t.promptZh : t.promptEn;
+    var loopsText = t.loops;
+    document.getElementById("pgLoops").textContent = loopsText;
+    var diag = {
+      0: [
+        "        +------------------------+",
+        "        |  CULTURE VAT (1 layer) |",
+        "        |  yeasts  /  bacteria   |",
+        "        +-----------+------------+",
+        "   feed A  |                  |  feed B",
+        "  -------->+   ratio balance   +<---------",
+        "            |        |         |",
+        "            v        v         v",
+        "       [Ester 1] [Acid 2]  [Foam 3]",
+        "            \\        |        /",
+        "             +--- BOTTLING ---+",
+        "                 (reset -> mutation)"
+      ].join("\n"),
+      1: [
+        "   [Folio I]                  [Outer Sea]",
+        "        \\                          /",
+        "         v                        /",
+        "   [Harbor] ---> [Estuary] ---> [Cape]",
+        "         |            |",
+        "         v            v",
+        "   [Bay West]     [Delta] -----> [Strait]",
+        "        \\___________________________/",
+        "              ink flows across charted nodes"
+      ].join("\n"),
+      2: [
+        "  Furnace temp T(t) = integral(heat - loss)  [lag curve]",
+        "  +-----+-----+-----+-----+",
+        "  | Fe  | Cu  | Sn  | Zn  |   <- crucible grid (5x5)",
+        "  +-----+-----+-----+-----+",
+        "  | Pb  | Cu  | Cu  | Ag  |      combine tiles",
+        "  +-----+-----+-----+-----+      -> Brass / Bronze /",
+        "  | Cu  | Sn  | Ag  | Pb  |         blister (burned!)",
+        "  +-----+-----+-----+-----+",
+        "   Layer 2: draft fans  (auto heat)",
+        "   Layer 3: coke supply (auto fuel)"
+      ].join("\n"),
+      3: [
+        "  showTree: false   |  left rail:",
+        "  +--------------+  |   [L] Lighthouse",
+        "  | Lunar bar    |  |   [R] Reef",
+        "  | Gauge 35/100 |  |   [B] Buoy chain",
+        "  | [Draw] [Chg] |  |   [S] Settings",
+        "  | Buoy x3      |  |",
+        "  +--------------+  |   independent station resets"
+      ].join("\n")
+    };
+    document.getElementById("pgDiagram").textContent = diag[i];
+    var mechs = zh ? t.mechsZh : t.mechsEn;
+    var mw = document.getElementById("pgMechs");
+    mw.innerHTML = "";
+    mechs.forEach(function (m) {
+      var span = document.createElement("span");
+      span.className = "pg-mech";
+      span.textContent = m;
+      mw.appendChild(span);
+    });
+  }
+  document.querySelectorAll(".theme-tab").forEach(function (btn, i) {
+    btn.addEventListener("click", function () { renderTheme(i); });
+  });
+  renderTheme(0);
+  document.getElementById("langToggle").addEventListener("click", function () { renderTheme(activeTheme); });
+
+  // Proof screenshots
+  var SHOTS = [
+    { src: "assets/game-tree.png", cap: "Captured in real headless Chrome by verify_browser.js (The Tideline Observatory demo)" },
+    { src: "assets/game-tide.png", cap: "Custom layer UI: infobox, cycle bar, clickables and buyables arranged side by side" },
+    { src: "assets/game-lighthouse.png", cap: "Station layer tab opened and verified via save injection, DOM audit and grid count" }
+  ];
+  document.querySelectorAll(".shot-tab").forEach(function (btn, i) {
+    btn.addEventListener("click", function () {
+      document.querySelectorAll(".shot-tab").forEach(function (b) { b.setAttribute("aria-selected", "false"); });
+      btn.setAttribute("aria-selected", "true");
+      document.getElementById("proofImg").src = SHOTS[i].src;
+      document.getElementById("shotCaption").textContent = SHOTS[i].cap;
+    });
+  });
+
+  // Copy helpers with real feedback state
+  function copyText(text, btn, originalLabel) {
+    function done() {
+      btn.textContent = originalLabel === "Copy" ? "Copied!" : (originalLabel === "Copy prompt" ? "Copied!" : originalLabel);
+      btn.setAttribute("data-copied", "1");
+      setTimeout(function () { btn.textContent = originalLabel; }, 1500);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, function () { fallbackCopy(text, done); });
+    } else fallbackCopy(text, done);
+  }
+  function fallbackCopy(text, done) {
+    var ta = document.createElement("textarea");
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); } catch (e) {}
+    document.body.removeChild(ta); done();
+  }
+  document.getElementById("pgCopyBtn").addEventListener("click", function () {
+    copyText(document.getElementById("pgPrompt").textContent, this, "Copy prompt");
+  });
+  document.querySelectorAll("[data-copy-target]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var id = b.getAttribute("data-copy-target");
+      var el = document.getElementById(id);
+      copyText(el.innerText, b, "Copy");
+    });
+  });
+  document.querySelectorAll(".try-chip").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var txt = currentLang() === "zh" ? b.getAttribute("data-copy-zh") : b.getAttribute("data-copy-en");
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt);
+      var prevBg = b.style.backgroundColor;
+      b.style.backgroundColor = "#e9f9e1";
+      setTimeout(function () { b.style.backgroundColor = prevBg; }, 600);
+    });
+  });
+})();
+</script>
+</body>
+</html>
