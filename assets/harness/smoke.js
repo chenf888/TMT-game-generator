@@ -33,7 +33,12 @@ const path = require("path");
 
 const args = process.argv.slice(2);
 const asJson = args.includes("--json");
-const game = path.resolve(args.filter((a) => !a.startsWith("--"))[0] || path.join(__dirname, "..", ".."));
+const explicitGame = args.filter((a) => !a.startsWith("--"))[0];
+// Works both from <skill>/assets/harness/smoke.js and copied to <game>/tools/smoke.js:
+const defaultGame = fs.existsSync(path.join(__dirname, "..", "js", "mod.js"))
+    ? path.join(__dirname, "..")
+    : path.join(__dirname, "..", "..");
+const game = path.resolve(explicitGame || defaultGame);
 if (!fs.existsSync(path.join(game, "js", "mod.js"))) {
     console.error("no js/mod.js under " + game + " — pass the game folder as the first argument");
     process.exit(2);
@@ -135,7 +140,7 @@ const order = [];
 global.addLayer = function (id, def) {
     if (typeof id !== "string" || !id) { fail("S-ID", "addLayer with a non-literal id — the layer is invisible to every tool"); return; }
     if (LAYERS[id]) fail("S-DUPID", 'duplicate layer id "' + id + '" — the later definition is dropped by the engine');
-    if (!def || typeof def !== "object") { fail("S-FACTORY", 'addLayer("' + id + '", …) second argument is not an object literal — the layer cannot be inspected'); return; }
+    if (!def || typeof def !== "object") { fail("S-NODEF", 'addLayer("' + id + '", …) second argument is not an object at runtime'); return; }
     if (typeof def.startData === "function") {
         let sd;
         try { sd = def.startData(); } catch (e) { fail("S-STARTDATA", id + ": startData() threw — " + e.message); }

@@ -9,14 +9,14 @@ Key characteristics that shape how you write games with it:
 - **No build system.** No npm, no bundler, no package.json. A game is a folder of static files served by any static file server (or often opened directly as `file://`). Testing = edit code → reload the page.
 - **Declarative modding.** A game is defined by calling `addLayer(layerId, layerDataObject)` with a large plain object whose properties are either constants or functions. The engine reads these objects and renders/animates everything.
 - **Big-number math everywhere.** All game values use `Decimal` objects from the bundled [break_eternity.js](https://github.com/Patashu/break_eternity.js) library (up to ~10^^1e308). You **cannot** use native JS arithmetic operators on them (see [01](01-Core-Rules-and-Decimal.md)).
-- **Modder-facing surface is tiny.** A modder edits `js/mod.js` plus any files listed in `modInfo.modFiles` (layer definitions, tree layout). Everything else in `js/` is engine and should not be modified.
+- **Modder-facing surface by default; engine editable when your design needs it.** Most games only need `js/mod.js`, files listed in `modInfo.modFiles`, `js/tree.js`, and `css/`. When a bespoke mechanic or layout genuinely requires touching `components.js`, `systemComponents.js`, `game.js` or `css/`, you may edit them — keep a short changelog of engine edits and preserve save compatibility, Decimal safety, and the six invariants in `references/design/visual-engine.md`.
 
 ## Anatomy of a TMT game (template file layout)
 
 ```
 game-folder/
 ├── index.html            The game page. Loads Vue + engine scripts + js/mod.js. <body onload="load()">
-├── demo.html             Same page but loads the official feature demo instead (good for studying idioms)
+│   (demo.html and js/Demo/ are omitted from the scaffolded game)
 ├── changelog.md          Engine changelog (repo metadata; not shown in-game)
 ├── css/                  8 stylesheets (system-style, bars, components, general-style, misc,
 │                         other-tabs, popup, tree-node). Moddable for visual identity.
@@ -36,7 +36,7 @@ game-folder/
                           a.js side achievements layer, demoMod.js, demoTree.js)
 ```
 
-**A generated game = the template with `js/mod.js`, `js/layers.js` (or additional layer files), and `js/tree.js` rewritten** — plus optional css/images. Never edit engine files (`js/technical/*`, `js/components.js`, `js/utils*`, `js/game.js`).
+**A generated game = the scaffolded TMT folder, reshaped into your design.** Typically rewrite `js/mod.js`, `js/layers.js` (or your own layer/feature files in `modFiles`), `js/tree.js`, and `css/` — and go further when the concept calls for it.
 
 ## Script load order (fixed in index.html)
 
@@ -44,7 +44,7 @@ Vue 2.7.16 (CDN) → `js/technical/break_eternity.js` → `js/technical/layerSup
 
 Consequences:
 
-- `mod.js` and every `modFiles` entry run **before** the rest of the engine, so at file top level you may only define data/functions — you cannot read `tmp` or `player` there.
+- `mod.js` runs **before** `modFiles` entries. At file top level, define data/functions only — never read `tmp` or `player` at load time (a throw in `mod.js` top level kills every later `let`/`var` initializer in that file).
 - Adding a new layer file requires adding its path to `modInfo.modFiles` (paths are **relative to `js/`**), or it will never load.
 
 ## Runtime model
@@ -84,6 +84,6 @@ The original TMT docs (and this handbook) label every feature:
 2. **Edit `js/mod.js`:** set `modInfo.name`, **`modInfo.id`** (unique string — determines the savefile; set it once and never change it), `author`, `pointsName`, and keep `modFiles` listing every layer file you write.
 3. **Define layers** with `addLayer("id", {...})` in files listed in `modFiles` (start from the minimal layer in `js/layers.js`).
 4. **Run it:** serve the folder with any static file server and open `index.html` in a browser. (Opening the file directly also works in most browsers; a local server is the reliable path.) Reload the page after every change to test.
-5. **Demo:** open `demo.html` to see every engine feature in action (`js/Demo/`).
+5. **Verify:** run `node tools/verify_browser.js <game-dir>` — it boots headless Chrome/Edge, plays with the real engine, audits every layer's DOM, and saves screenshots to `tools/shots/`.
 
 During testing, disable offline progress in the in-game options tab and don't leave the page running — otherwise offline time will hide balance problems (huge fake timewalls).

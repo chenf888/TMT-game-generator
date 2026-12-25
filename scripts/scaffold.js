@@ -3,7 +3,7 @@
  * scaffold.js — create a new TMT game folder from the engine template.
  *
  * Usage:
- *   node scaffold.js "Game Name" [output-dir] [--from <template-dir>] [--author <name>] [--points-name <name>] [--force] [--type <typeId>] [--modifier id,id]
+ *   node scaffold.js "Game Name" [output-dir] [--from <template-dir>] [--author <name>] [--points-name <name>] [--force]
  *
  * Template resolution order:
  *   1. --from flag
@@ -18,9 +18,11 @@
  *     set once, never change) / author / pointsName / modFiles, plus VERSION, changelog and
  *     winText placeholders. offlineLimit stays at the template default of 1 hour.
  *   - Verifies every patched field by re-parsing the result and runs `node --check` on it.
- *   - With --type/--modifier, writes .tmt-profile.json recording the game type profile.
- *     static_checks.js reads it and applies that type's gates and thresholds. Omitting
- *     the flags changes nothing — the file is simply not written.
+ *   - Patches index.html with a UTF-8 charset meta and the __bootErrors collector.
+ *   - Copies verification tools into <game>/tools/ (verify_browser.js, smoke.js,
+ *     serve.js, dom-audit.js, grid-audit.js), removes demo.html / js/Demo, and writes a
+ *     game-first README.md (keeping the engine README below for attribution).
+ *   - Legacy flags (--type / --modifier / --blueprint) are accepted and ignored.
  *
  * No third-party dependencies. Node >= 18 (uses fs.cpSync).
  */
@@ -47,12 +49,6 @@ Options:
   --author <name>    modInfo.author (default: "AI")
   --points-name <n>  modInfo.pointsName (default: "points")
   --force            Overwrite the output directory if it exists (careful!)
-  --type <typeId>    Game type from assets/type-registry.json (see classify.js).
-                     Writes .tmt-profile.json so static_checks.js applies that
-                     type's gates. Optional: omitting it changes nothing.
-  --modifier <ids>   Comma-separated modifier ids from the registry's "modifiers".
-  --blueprint <key>   small | medium | large (Q2). Lets static_checks.js apply the
-                      per-blueprint thresholds in assets/fun-quota.json.
   -h, --help         Show this help`);
 }
 
@@ -64,9 +60,7 @@ function parseArgs(argv) {
         else if (a === "--from") opts.from = argv[++i];
         else if (a === "--author") opts.author = argv[++i];
         else if (a === "--points-name") opts.pointsName = argv[++i];
-        else if (a === "--type") opts.type = argv[++i];
-        else if (a === "--blueprint") opts.blueprint = argv[++i];
-        else if (a === "--modifier") opts.modifiers = String(argv[++i] || "").split(",").map((s) => s.trim()).filter(Boolean);
+        else if (a === "--type" || a === "--blueprint" || a === "--modifier") { opts.ignored = (opts.ignored || []).concat([a, argv[i + 1]]); i++; }
         else if (a === "--force") opts.force = true;
         else if (a.startsWith("--")) { console.error(`Unknown option: ${a}`); process.exit(2); }
         else if (opts.name === null) opts.name = a;
@@ -81,10 +75,15 @@ function parseArgs(argv) {
 // helpers
 // ---------------------------------------------------------------------------
 function slugify(name) {
-    return name.toLowerCase()
+    const ascii = name.toLowerCase()
         .replace(/[^a-z0-9]+/g, "-")
         .replace(/^-+|-+$/g, "")
-        .slice(0, 40) || "tmt-game";
+        .slice(0, 40);
+    if (ascii) return ascii;
+    // Non-Latin names (e.g. Chinese "活字印刷坊") produce no ASCII slug; keep a short
+    // readable hash suffix rather than every Chinese game becoming "tmt-game-xxxxxx".
+    const crypto = require("crypto");
+    return "tmt-" + crypto.createHash("sha256").update(String(name)).digest("hex").slice(0, 6);
 }
 
 function randomSuffix(len) {
@@ -266,65 +265,15 @@ function verifyPatchedModJs(content, opts, modId) {
     return problems;
 }
 
-// ---------------------------------------------------------------------------
-// game-type profile (.tmt-profile.json)
-// ---------------------------------------------------------------------------
-function writeProfile(outDir, opts) {
-    const registryPath = path.resolve(__dirname, "..", "assets", "type-registry.json");
-    if (!fs.existsSync(registryPath)) die("assets/type-registry.json is missing — cannot record a type profile");
-    const reg = JSON.parse(fs.readFileSync(registryPath, "utf8"));
-
-    const BLUEPRINTS = ["small", "medium", "large"];
-    if (opts.blueprint && !BLUEPRINTS.includes(opts.blueprint)) {
-        die(`unknown --blueprint "${opts.blueprint}". Expected one of: ${BLUEPRINTS.join(", ")} (SKILL.md Q2)`);
+function copyTools(outDir) {
+    const srcDir = path.resolve(__dirname, "..", "assets", "harness");
+    const dstDir = path.join(outDir, "tools");
+    fs.mkdirSync(dstDir, { recursive: true });
+    for (const f of ["verify_browser.js", "smoke.js", "serve.js", "dom-audit.js", "grid-audit.js"]) {
+        const s = path.join(srcDir, f);
+        if (fs.existsSync(s)) fs.copyFileSync(s, path.join(dstDir, f));
     }
-    if (!opts.type) {
-        // A profile with only a blueprint is still worth writing: it lets the checker apply
-        // the per-blueprint thresholds in assets/fun-quota.json. No type => no T-* rules.
-        if (!opts.blueprint) return null;
-        const bpOnly = {
-            $comment: "Written by scaffold.js. No --type was given, so no type gates apply.",
-            blueprint: opts.blueprint,
-            registryVersion: reg.version,
-        };
-        fs.writeFileSync(path.join(outDir, ".tmt-profile.json"), JSON.stringify(bpOnly, null, 2) + "\n", "utf8");
-        return bpOnly;
-    }
-
-    if (!reg.types[opts.type]) {
-        die(`unknown --type "${opts.type}". Known types: ${Object.keys(reg.types).join(", ")}\n` +
-            `Run: node classify.js --request "..." --recap "..." --q4 <idle|active|balanced>`);
-    }
-
-    const kept = [];
-    const dropped = [];
-    for (const id of opts.modifiers) {
-        const mod = reg.modifiers[id];
-        if (!mod) { dropped.push({ id, reason: `unknown modifier (registry has: ${Object.keys(reg.modifiers).join(", ")})` }); continue; }
-        // Hard dependencies: a modifier whose prerequisites are unmet is downgraded, never
-        // silently dropped — it lands in the profile and the caller must log it in brief §10.
-        const badType = (mod.requiresType || []).length && !(mod.requiresType || []).includes(opts.type);
-        const missingMods = (mod.requiresModifier || []).filter((r) => !opts.modifiers.includes(r));
-        if (badType) dropped.push({ id, reason: `requires type ${mod.requiresType.join(" or ")}, type is ${opts.type}` });
-        else if (missingMods.length) dropped.push({ id, reason: `requires modifier ${missingMods.join(" + ")}` });
-        else kept.push(id);
-    }
-
-    const profile = {
-        $comment: "Written by scaffold.js. Read by static_checks.js to apply this type's gates. Safe to edit or delete.",
-        type: opts.type,
-        typeName: reg.types[opts.type].name,
-        blueprint: opts.blueprint || null,
-        modifiers: kept,
-        droppedModifiers: dropped,
-        exemptRules: reg.types[opts.type].acceptance.exemptRules || [],
-        requiredModules: reg.types[opts.type].requiredModules || [],
-        forbiddenModules: (reg.types[opts.type].codeContract || {}).forbid || [],
-        requiredRules: (reg.types[opts.type].acceptance.requireRules || []),
-        registryVersion: reg.version,
-    };
-    fs.writeFileSync(path.join(outDir, ".tmt-profile.json"), JSON.stringify(profile, null, 2) + "\n", "utf8");
-    return profile;
+    console.log("Copied tools/ : verify_browser.js, smoke.js, serve.js, dom-audit.js, grid-audit.js");
 }
 
 // ---------------------------------------------------------------------------
@@ -340,7 +289,7 @@ function writeGameReadme(outDir, opts, modId) {
         `# ${name}`,
         ``,
         `<!-- Game-first README. scaffold.js wrote this skeleton; Stage 3 fills the placeholders`,
-        `     and Stage 6 re-checks the counted totals against the frozen build. The engine README`,
+        `     and the end of the build replaces them with real totals. The engine README`,
         `     is kept verbatim below for attribution. -->`,
         ``,
         `**${name}** is an incremental game built on [The Modding Tree](https://github.com/Acamaeda/The-Modding-Tree) v2.7.`,
@@ -352,9 +301,9 @@ function writeGameReadme(outDir, opts, modId) {
         `**Saving:** autosaves to localStorage under the save key derived from \`modInfo.id = "${modId}"\`.`,
         `Never change the id — changing it erases every save.`,
         ``,
-        `**One-line design:** <!-- TODO(Stage 3): paste the pitch from design-brief §1 -->`,
+        `**One-line design:** <!-- TODO(Stage 3): fill in the one-line pitch -->`,
         ``,
-        `**Content totals** <!-- TODO(Stage 6): replace with the counted numbers from the frozen build.`,
+        `**Content totals** <!-- TODO(Stage 6): replace with the counted numbers from the finished build.`,
         `     Count by capturing addLayer calls and reading Object.keys(def.upgrades).filter(k => !isNaN(Number(k)))`,
         `     per layer — brace-counting the generated source over-counts. -->`,
         ``,
@@ -367,15 +316,15 @@ function writeGameReadme(outDir, opts, modId) {
         `| Path | Role |`,
         `|---|---|`,
         `| \`js/mod.js\` | economy root: getPointGen, isEndgame, displayThings |`,
-        `| \`js/layers/\` | one file per layer (each appended to modInfo.modFiles) |`,
-        `| \`js/tuning.js\` | every pacing constant — the game and tools/simulate.js read one object |`,
+        `| \`js/\` (modFiles) | layer and feature files (every one listed in modInfo.modFiles) |`,
+        `| \`js/tuning.js\` | (optional) shared pacing constants |`,
         `| \`tools/\` | smoke.js (load-time harness) + simulate.js (pacing measurement) |`,
         `| \`design-brief.md\` | the design contract this build implements |`,
         ``,
     ].join("\n");
     const tail = engineReadme ? `\n## The Modding Tree (engine)\n\n${engineReadme}\n` : "";
     fs.writeFileSync(readmePath, game + tail, "utf8");
-    console.log("Wrote README.md: game-first skeleton (Stage 3 fills placeholders, Stage 6 the counts)");
+    console.log("Wrote README.md: game-first skeleton");
 }
 
 // ---------------------------------------------------------------------------
@@ -450,24 +399,7 @@ function main() {
 
     console.log(`\nPatched js/mod.js: ${patches.join(", ")}`);
 
-    let profile = null;
-    if (opts.type || opts.blueprint) {
-        profile = writeProfile(outDir, opts);
-        console.log(`\nWrote .tmt-profile.json`);
-        if (profile.type) {
-            console.log(`  Type      : ${profile.type} (${profile.typeName})`);
-            console.log(`  Modifiers : ${profile.modifiers.length ? profile.modifiers.join(", ") : "(none)"}`);
-            console.log(`  Exempt    : ${profile.exemptRules.length ? profile.exemptRules.join(", ") : "(none)"}`);
-            if (profile.droppedModifiers.length) {
-                console.log(`  DROPPED   :`);
-                for (const d of profile.droppedModifiers) console.log(`    - ${d.id}: ${d.reason}`);
-                console.log(`  >>> Record each dropped modifier in the design brief §10 with this reason.`);
-            }
-        } else {
-            console.log(`  Type      : (none declared — no type gates apply)`);
-        }
-        if (profile.blueprint) console.log(`  Blueprint : ${profile.blueprint}`);
-    }
+    writeToolsAndRemoveDemo(outDir, opts);
 
     writeGameReadme(outDir, opts, modId);
 
@@ -478,22 +410,20 @@ function main() {
     console.log(`  >>> erases every player save. (07 hard rule 3)`);
     console.log(`============================================================`);
     console.log(`
-Next steps (full pipeline in SKILL.md):
-  1. STAGE 2 — write the design brief (assets/design-brief-template.md) BEFORE any code.
-  2. STAGE 4 — implement, in this order:
-       js/mod.js      : getPointGen(), isEndgame(), displayThings (reference: references/core/02)
-       layer files    : one addLayer per layer, bottom row first. EVERY new layer file
-                        must be appended to modInfo.modFiles (paths relative to js/).
-                        Gate each layer before the next (SKILL.md Stage 4.2): re-run static
-                        checks (0 FAIL), boot, open the tab, press once, console clean.
-       js/tree.js     : usually no changes needed for the default tree.
-  3. STAGE 5 — run static checks:
-       node "${path.resolve(__dirname, "static_checks.js")}" "${outDir}"
-     Fix every FAIL before manual testing.
-  4. STAGE 7 — serve the folder with the no-store server (node tools/serve.js, copied from
-     assets/harness/) — or any static file server — and open index.html. Late layers open in
-     seconds: node tools/simulate.js --save-at <layerId> writes a console one-liner that
-     reloads the page at that layer's unlock moment.`);
+Quick verification (tools are already in tools/):
+  1. node tools/smoke.js
+  2. node "${path.resolve(__dirname, "static_checks.js")}" "${outDir}"
+  3. node tools/verify_browser.js "${outDir}" --give "player.points = new Decimal(1e6)"
+  Then inspect tools/shots/*.png with read_image.`);
+}
+
+function writeToolsAndRemoveDemo(outDir, opts) {
+    copyTools(outDir);
+    // Remove demo.html and js/Demo from the scaffolded game (they are engine demo
+    // material, not part of the user's game).
+    for (const p of [path.join(outDir, "demo.html"), path.join(outDir, "js", "Demo")]) {
+        if (fs.existsSync(p)) fs.rmSync(p, { recursive: true, force: true });
+    }
 }
 
 main();

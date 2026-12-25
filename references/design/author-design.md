@@ -1,32 +1,17 @@
-# 12 — Design Wisdom from the TMT Author
+# Design Wisdom from Acamaeda (TMT's Creator) — Principles, Not Quotas
 
-> **Audience:** the AI generating a TMT game.
->
-> **Provenance.** Every rule in this chapter comes from design notes by **Acamaeda**, the
-> author of The Modding Tree, published between 2020-10 and 2023-04 in the TMT Discord /
-> community threads. These are the highest-authority design statements available for this
-> engine — they outrank the corpus statistics in handbook 11 whenever the two disagree, and
-> **§0 lists every place where this skill previously taught the opposite.**
->
-> This chapter reorganises ~45 dated notes into decision rules. Each rule is marked:
-> **`[auto]`** = a static check enforces it · **`[judge]`** = design judgment you must apply
-> yourself · **`[plan]`** = belongs in the design brief.
+> Source: Acamaeda's design notes (TMT Discord / community threads, 2020-10 to 2023-04).
+> These are **principles for good feel**, to be weighed against your creative concept —
+> they are NOT static gates, and none of them forbids trying a bold experimental structure.
 
----
+### Where this skill used to disagree with its own statistics
 
-## §0 Conflicts this handbook resolves
-
-Integrating the author's notes required changing four things this skill used to say. Read
-this table before you trust 09/10/11 on their own.
-
-| # | This skill used to say | The author says | Now |
-|---|---|---|---|
-| 1 | *"Unlock upgrades MUST actually unlock — an upgrade whose text says 'Unlock X' defines `onPurchase()`"* (SKILL.md Stage 4) | *"It's usually not good to have to buy an upgrade to unlock something that you also have to pay to use after (like a buyable or prestige layer). You don't get a benefit from buying the upgrade… you don't know how much the thing it unlocks will cost"* (2022-06-26) | **Unlocking a layer you must then pay to prestige is now discouraged** — use a threshold. `onPurchase()` remains correct only for things that cost nothing afterwards (a subtab, a shop entry, a mechanic). New check `N-UNLOCKPAYGATE`. |
-| 2 | Softcaps as the primary runaway defence: *"three independent places (P12)"* | *"Cost scaling is usually better than softcaps… It's easier to understand… (10x points isn't actually 10x if it's softcapped)"* (2022-07-04) | **Cost scaling first, softcap second.** This matches the corpus: only **6%** of 1,156 real layers define a softcap, while cost ladders are the dominant mechanism. 09 P12 and 11 §5 rewritten. |
-| 3 | *"K4 meta-effect — raises another upgrade/buyable's exponent"* | *"Try to avoid having effects that boost an upgrade's effect. Only boost resources or named mechanics."* (2021-02-24) | **K4 narrowed** to named mechanics only. Boosting a *resource* is fine; boosting another upgrade's number is not. |
-| 4 | `.pow()` effects should dominate (corpus: pow 4,830 vs times 1,652) | *"Exponents are very weak when the value that they are boosting is low. They make for bad early upgrades. (Tetration even more so!)"* (2020-10-07) | **Both true, different eras.** `pow` dominates *because* most upgrades are mid/late. Early upgrades must give a visible absolute bonus. Synthesised in 11 §4. |
-
----
+| Topic | Acamaeda's note | Takeaway |
+|---|---|---|
+| Pay-to-unlock gates | *"Not good to have to buy an upgrade to unlock something that you also have to pay to use after"* (2022-06-26) | Prefer threshold unlocks for layers you pay to prestige. |
+| Softcaps vs cost curves | *"Cost scaling is usually better than softcaps… easier to understand (10x points isn't actually 10x if it's softcapped)"* (2022-07-04) | Use cost scaling for routine progression; reserve softcaps for genuine runaway loops. |
+| Boosting hidden upgrade numbers | *"Try to avoid having effects that boost an upgrade's effect. Only boost resources or named mechanics."* (2021-02-24) | Meta-bonuses should rewrite named mechanics or visible resources, not invisible multipliers on another card. |
+| Exponents on tiny numbers | *"Exponents are very weak when the value that they are boosting is low. They make for bad early upgrades."* (2020-10-07) | Early bonuses should feel big in absolute terms; use `pow`/`log` curves for mid/late scales. |
 
 ## §1 Pacing and resets `[plan]`
 
@@ -47,9 +32,9 @@ this table before you trust 09/10/11 on their own.
 
 ## §2 Costs and curves `[plan]` `[auto]`
 
-6. **Prefer raising costs over capping gains.** (2022-07-04) Cost growth is legible: the
-   player can predict it, and "10× points is actually 10×" stays true. A softcap quietly
-   makes every production upgrade lie.
+6. **Prefer raising costs over capping gains** (2022-07-04) — unless your theme IS a cap
+   (e.g. exam score 150, thermometer limit). Cost growth is legible: the player can predict
+   it, and "10× points is actually 10×" stays true.
 7. **Scales must still be useful at zero** (2020-10-07). An upgrade that scales with the
    currency you spend should give *something* before you have spent anything, otherwise
    its early value is a rounding error.
@@ -59,8 +44,8 @@ this table before you trust 09/10/11 on their own.
 9. **Exponents are weak on small numbers** (2020-10-07). `points.pow(0.5)` on 12 points is
    3.46 — a rounding error next to your next cost. Use `pow` on mid/late currencies, and
    flat/absolute bonuses early. Tetration is worse still at low values.
-10. **A cheap "key" upgrade is good pacing, not a bug** — see 11 §3, where real games put a
-    cost-7 upgrade in the middle of a 10^54490 ladder.
+10. **A cheap "key" upgrade in a steep ladder is good pacing, not a bug** — an occasional
+    sudden drop breaks the rhythm and rewards a particular build order.
 
 ## §3 Upgrades: how many, and what they are for `[plan]`
 
@@ -109,8 +94,8 @@ this table before you trust 09/10/11 on their own.
 28. **A layer you can only enter by buying an upgrade is a bad gate** (2022-06-26).
 29. **Lots of milestones? Use achievements** (2021-09-09) — they are far more compact, and
     reaching back through a 30-step milestone chain is tedious.
-30. **Milestones should gate on `total`/`best`, not current** (2020-10-07). Already the rule
-    in 09 P4 and in `balance-defaults.json`.
+30. **Milestones should gate on `total`/`best`, not current** (2020-10-07) — otherwise a reset
+    un-earns the milestone unless you keep points across resets.
 31. **When a reset wipes a lot at once, the first-time bonus must improve every part of
     getting back** (2020-10-07) — especially the slowest and most click-intensive parts.
 32. **Don't put milestone toggles inside a separate subtab** (2022-09-27); put them where
@@ -158,26 +143,9 @@ this table before you trust 09/10/11 on their own.
 
 ---
 
-## §9 What this skill still teaches that the author did not contradict
+## §9 Engine safety items in this chapter (not design taste)
 
-Kept as-is, because the corpus and the notes agree:
-
-- Layer `row` ladder, `requires` monotonicity, the `×10–×100` band (09 P1/P2, `D-REQLADDER`)
-- The automation ladder order `resetsNothing → passiveGeneration → autoPrestige → autoUpgrade`
-  (09 P4) — consistent with #26
-- Milestones gating on `best`/`total` (#30 confirms)
-- Decimal discipline, no `.mod()`, Vue2-only, `passiveGeneration()` returns a plain number
-  (`references/core/01`, `07`)
-- Cost ladders spanning orders of magnitude, with deliberate drops (11 §3, #10)
-
-## §10 Static checks that now enforce this chapter
-
-| Rule | Chapter rule | Level |
-|---|---|---|
-| `N-ARROWTHIS` | #41 arrows in layer/component functions | FAIL |
-| `N-CONTRAST` | #34 layer color vs default theme text | WARN |
-| `N-UNLOCKPAYGATE` | #28/#16 buy-to-enter a layer you then pay for | WARN |
-| `N-HOTKEYDESC` | #36 hotkey description names its key | WARN |
-
-Everything else in this chapter is `[judge]` or `[plan]` — it belongs in the design brief
-and in the Stage-6 walkthrough, not in a linter.
+- #41 Never `() =>` when using `this` (`N-ARROWTHIS` checks this)
+- #34 Layer color readable on background (`N-CONTRAST` warns if color is too dark for text)
+- #36 Hotkey description names its key
+- Decimal discipline, no `.mod()`, Vue 2 only, `passiveGeneration()` returns a plain number (`references/core/01`, `07`)

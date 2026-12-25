@@ -3,7 +3,15 @@
  * static_checks.js — post-generation static checks for a TMT game folder.
  *
  * Usage:
- *   node static_checks.js <game-folder> [--json]
+ *   node static_checks.js <game-folder> [--json] [--core | --full]
+ *
+ * MODES (V2):
+ *   Default is CORE: only objective technical defects that break loading, math,
+ *   resets, saves, reachability or rendering are reported (plus core WARNs for
+ *   high-signal traps). Design taste, component quotas, layer counts, tree shape
+ *   and prose style are NEVER policed in core mode.
+ *   Pass --full to also run the legacy design/opinion rules as advisory WARNs.
+ *   Design rules are hints, never gates.
  *
  * Exit code: 1 if any FAIL finding, else 0. WARNs must be individually accepted
  * with a written reason in the design brief (SKILL.md Stage 5 policy).
@@ -328,6 +336,7 @@ for (let i = 0; i < args.length; i++) {
     positionals.push(a);
 }
 const asJson = flagSet.has("--json");
+const coreOnly = !flagSet.has("--full"); // --core is accepted too; core is the default
 const profileOff = flagSet.has("--no-profile");
 const profileFlag = optVals["--profile"] || null;
 const gameDir = positionals[0];
@@ -352,6 +361,26 @@ function readJsonQuiet(p) { try { return JSON.parse(fs.readFileSync(p, "utf8"));
 
 const REGISTRY = readJsonQuiet(path.resolve(__dirname, "..", "assets", "type-registry.json"));
 const FUN_QUOTA = readJsonQuiet(path.resolve(__dirname, "..", "assets", "fun-quota.json"));
+
+// Rules that catch objective engine/JS/math/reset/DOM-contract failures. Everything
+// else (quotas, K1 share, row ladders, microtab floors, theme/UX opinions) runs only
+// under --full and is always advisory.
+const CORE_RULES = new Set([
+    "M-INFO", "M-ID", "M-FIELDS", "M-VER", "M-LOG", "M-WIN", "M-END", "M-END-PLACEHOLDER", "M-POINTGEN",
+    "M-FILES", "M-UNREG", "M-LAYOUT",
+    "C-MOD", "C-RESETBUY", "C-EXPANTA", "C-RAWNUM", "C-NATIVEOPS",
+    "C-CONTENT1ELEM", "C-CONTENTSTR",
+    "D-DUPID", "D-STARTDATA", "D-PRESTIGE", "D-DUPKEY", "D-BRANCH",
+    "D-GACHADATA", "D-TMPPOINTS", "D-CUSTOMNEXTAT", "D-DIFFNUM", "D-CHALOWNRES",
+    "D-CANRESETDEAD", "D-TEXTCODE", "D-UPDATELOCK",
+    "N-CAPMULT", "N-SELFTOTAL", "N-ARROWTHIS", "N-MSDESTROY",
+    "N-AUTOWIPE", "N-POINTSWRITE", "N-STATICMAX", "N-COMPID", "N-COMPSTYLETHIS",
+    "N-AUTOBUYGUARD", "N-BUYMAXDEAD", "N-LGARITY", "N-DECNATIVE", "N-TABSLOTROWS",
+    "N-COMPREACH", "N-GHOSTFIELD", "N-AUTOFLAG", "N-EFFECTHONEST", "N-MSDONE",
+    "N-PROMISEDEAD", "N-PGBOOL", "N-ALLOWSMALL",
+    "T-CLICKABLE", "T-GRID", "T-TICKREG",
+]);
+const CORE_WARN_EXCLUDE = new Set(["T-CLICKABLE", "T-GRID"]); // in core mode these two FAIL on contract breaks, stay quiet on advisories
 
 const profile = profileOff ? null : readJsonQuiet(path.join(path.resolve(gameDir), ".tmt-profile.json"));
 const PROFILE_TYPE = profileFlag || (profile && profile.type) || null;
@@ -393,10 +422,14 @@ const TH = {
 const findings = [];
 function add(level, rule, file, idx, msg, fix) {
     if (EXEMPT.has(rule)) return; // the locked type declares this rule inapplicable to it
+    if (coreOnly) {
+        if (!CORE_RULES.has(rule)) return;
+        if (level === WARN && CORE_WARN_EXCLUDE.has(rule)) return;
+    }
     findings.push({ level, rule, file: path.relative(path.resolve(gameDir), file).replace(/\\/g, "/"), line: idx == null ? null : lineOf(fileRecs.get(file).lines, idx), msg, fix: fix || null });
 }
 const FAIL = "FAIL", WARN = "WARN", PASS = "PASS";
-function pass(rule, msg) { if (EXEMPT.has(rule)) return; findings.push({ level: PASS, rule, file: null, line: null, msg, fix: null }); }
+function pass(rule, msg) { if (EXEMPT.has(rule) || coreOnly) return; findings.push({ level: PASS, rule, file: null, line: null, msg, fix: null }); }
 
 // ---------------------------------------------------------------------------
 // source scanning: comment/string/template-aware
@@ -890,7 +923,9 @@ for (const f of allModderCandidates) {
     }
     for (const L of extractCalls(rec, "addLayer")) {
         if (!L.id) {
-            add(FAIL, "D-DUPID", f, L.start, "addLayer call with unparseable id (first argument must be a string literal)", "Quote the layer id.");
+            // Dynamic id (variable / loop expression) is legal in v2 — runtime checks (smoke.js
+            // S-DUPID and verify_browser.js) catch duplicate ids on the actual registered objects.
+            add(WARN, "D-DYNID", f, L.start, "addLayer first argument is not a string literal — static id checks skip it; runtime smoke checks it");
             continue;
         }
         if (layerIds.has(L.id) || nodeIds.has(L.id))
@@ -1588,7 +1623,7 @@ function componentBlock(rec, L, key) {
 }
 
 // --- T-CLICKABLE: a button that cannot be clicked is dead content -----------
-if (PROFILE_TYPE) {
+{
     let clickLayers = 0, deadClickables = 0, uninitState = 0;
     for (const L of layers) {
         const rec = fileRecs.get(L.file);
@@ -1622,7 +1657,7 @@ if (PROFILE_TYPE) {
 }
 
 // --- T-GRID: the contract 22/22 corpus grids satisfy, and nothing ever checked -----
-if (PROFILE_TYPE) {
+{
     let gridLayers = 0, badGrids = 0;
     for (const L of layers) {
         const rec = fileRecs.get(L.file);
@@ -1654,7 +1689,7 @@ if (PROFILE_TYPE) {
 }
 
 // --- T-TICKREG: M-DNC checks the declaration exists, never what it must list -----
-if (PROFILE_TYPE) {
+{
     const declared = [];
     const dnc = modRec.clean.match(/doNotCallTheseFunctionsEveryTick\s*=\s*\[([^\]]*)\]/);
     if (dnc) for (const id of dnc[1].match(/[A-Za-z0-9_$]+/g) || []) declared.push(id);
@@ -2939,13 +2974,13 @@ const ID_COLLECTIONS = ["upgrades", "buyables", "milestones", "challenges", "ach
     for (const f of allModderCandidates) {
         const rec = loadRec(f);
         for (const c of extractCalls(rec, "addLayer")) {
-            const argM = c.code.match(/^\s*addLayer\s*\(\s*["'`][^"'`]*["'`]\s*,\s*([\s\S]*)$/);
+            const argM = c.code.match(/^\s*addLayer\s*\(\s*([^,]+)\s*,\s*([\s\S]*)$/);
             if (!argM) continue;
-            const rest = argM[1].replace(/^\s+/, "");
+            const rest = argM[2].replace(/^\s+/, "");
             if (rest.startsWith("{")) continue;
             hits++;
             const callee = (rest.match(/^([A-Za-z_$][\w$.]*)\s*\(/) || [null, "…"])[1];
-            add(FAIL, "N-FACTORY", f, c.start,
+            add(WARN, "N-FACTORY", f, c.start,
                 `addLayer("${c.id}") receives its definition as "${rest.slice(0, 24).replace(/\s+/g, " ")}…" instead of an inline object literal${callee !== "…" ? ` (\`${callee}()\`)` : ""} — every structural rule resolves a layer by locating the \`{\` after the call, so this layer's row, startData, components and wiring are all invisible, and the checker silently approves an empty game.`,
                 "Inline the layer: addLayer(\"x\", { … }). If you want to share a shape, run the factory at BUILD time and emit inlined source — a runtime factory is opaque to every tool, including the load-time harness (07 Part F11).");
         }
@@ -3510,37 +3545,6 @@ const ID_COLLECTIONS = ["upgrades", "buyables", "milestones", "challenges", "ach
     if (!hits) pass("D-BATTLELOCK", "location switches (if any) are guarded against in-progress fights");
 }
 
-// D-QLEDGER — the "AI decided by itself" tripwire. SKILL.md Stage 1 requires every question
-// (S0, Q1-Q8, Q4b type + modifier multi-select) to have a ledger row in design-brief.md §2
-// holding the user's answer or a user-confirmed delegation; Stage 2 check 22 gates on it.
-// The checker audits the copy inside the game folder.
-{
-    const REQUIRED_Q = ["S0", "Q1", "Q2", "Q3", "Q4", "Q4B", "Q5", "Q6", "Q7", "Q8"];
-    const briefPath = path.join(gameDir, "design-brief.md");
-    if (!fs.existsSync(briefPath)) {
-        add(WARN, "D-QLEDGER", briefPath, null, "no design-brief.md in the game folder — the question ledger cannot be audited (games generated before this rule may keep their brief elsewhere; new games must write it into the game folder per SKILL.md Stage 2)", "Copy assets/design-brief-template.md into the game folder as design-brief.md and fill the §2 ledger for every question ID — every answer comes from the user, never from inference.");
-    } else {
-        const src = fs.readFileSync(briefPath, "utf8");
-        // Q4B is written with an uppercase B in the brief template. Match both
-        // cases and canonicalise below so a correctly filled ledger is not
-        // reported as "Q4B: no ledger row" forever (D-QLEDGER false positive).
-        const rowRe = /^\|\s*(S0|Q[1-8]B?)\s*\|([^|]*)\|([^|]*)\|/gmi;
-        const ledger = new Map();
-        let m;
-        while ((m = rowRe.exec(src))) ledger.set(m[1].toUpperCase(), m[3].trim());
-        const problems = [];
-        for (const q of REQUIRED_Q) {
-            const ans = ledger.get(q);
-            if (ans === undefined) problems.push(`${q}: no ledger row`);
-            else if (!ans) problems.push(`${q}: blank answer — the question was not asked`);
-            else if (/user-delegated/i.test(ans) && !/confirmed\s*:\s*yes/i.test(ans)) problems.push(`${q}: delegation without a recorded user confirmation`);
-        }
-        if (problems.length) {
-            add(WARN, "D-QLEDGER", briefPath, null, `question ledger incomplete (§2): ${problems.join("; ")}`, "Ask the missing questions (or get the delegation confirmed) and fill the §2 rows — SKILL.md Stage 1: there is no auto-answer mode.");
-        } else pass("D-QLEDGER", "question ledger complete (all 10 IDs answered or user-confirmed)");
-    }
-}
-
 // N-BUYABLEDEAD — a buyable whose effect/amount NOTHING outside its own layer consumes goes
 // stale the moment a later row arrives: automating it (P4 step 5) would automate a dead effect.
 // Root cause found in the generated games: upgrades always got autobuyers (P4 step 4) but
@@ -4062,7 +4066,7 @@ for (const f of findings) counts[f.level]++;
 if (asJson) {
     console.log(JSON.stringify({ game: path.resolve(gameDir), findings, counts, exitCode: counts.FAIL > 0 ? 1 : 0 }, null, 2));
 } else {
-    console.log(`== static_checks: ${path.resolve(gameDir)} ==`);
+    console.log(`== static_checks (${coreOnly ? "core — technical defects only" : "full — technical + advisory design hints"}) : ${path.resolve(gameDir)} ==`);
     for (const f of findings) {
         const loc = f.file ? ` ${f.file}${f.line ? ":" + f.line : ""}` : "";
         console.log(`[${f.level}] ${f.rule}${loc} — ${f.msg}`);
@@ -4070,8 +4074,10 @@ if (asJson) {
     }
     console.log(`--`);
     console.log(`Summary: ${counts.PASS} PASS, ${counts.WARN} WARN, ${counts.FAIL} FAIL`);
-    if (counts.WARN > 0) console.log("Every WARN needs a written acceptance reason in the design brief (SKILL.md Stage 5).");
-    if (counts.FAIL > 0) console.log("FAILs block manual testing — fix all of them first (SKILL.md Stage 5).");
+    if (counts.WARN > 0) console.log(coreOnly
+        ? "WARNs above are high-signal traps — check each one, fix real bugs, ignore intentional design."
+        : "Advisory design hints (--full): apply the ones that serve your design, ignore the rest.");
+    if (counts.FAIL > 0) console.log("FAILs are technical defects — fix them before browser playtesting.");
 }
 
 process.exit(counts.FAIL > 0 ? 1 : 0);

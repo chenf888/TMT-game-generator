@@ -51,7 +51,7 @@ if (outIdx >= 0 && (!args[outIdx + 1] || args[outIdx + 1].startsWith("--"))) {
     console.error("usage: node pack.js [--out <directory>] [--force]");
     process.exit(2);
 }
-const outRoot = outIdx >= 0 ? path.resolve(args[outIdx + 1]) : path.join(path.dirname(SKILL_ROOT), "dist");
+const outRoot = outIdx >= 0 ? path.resolve(args[outIdx + 1]) : path.join(SKILL_ROOT, "dist");
 const force = args.includes("--force");
 
 // --- read the frontmatter the way a platform parser would --------------------
@@ -89,17 +89,21 @@ if (fs.existsSync(target)) {
     if (!force) { console.error(`pack: ${target} already exists — pass --force to replace it`); process.exit(1); }
     fs.rmSync(target, { recursive: true, force: true });
 }
-fs.cpSync(SKILL_ROOT, target, {
-    recursive: true,
-    filter: (src) => {
-        const rel = path.relative(SKILL_ROOT, src);
-        if (!rel) return true;
-        const parts = rel.split(path.sep);
-        if (parts.some((p) => EXCLUDE.has(p))) return false;
-        if (parts.some(isScratch)) return false;
-        return true;
-    },
-});
+const filter = (src) => {
+    const rel = path.relative(SKILL_ROOT, src);
+    if (!rel) return true;
+    const parts = rel.split(path.sep);
+    if (parts.some((p) => EXCLUDE.has(p))) return false;
+    if (parts.some(isScratch)) return false;
+    return true;
+};
+// Copy via an OS temp staging dir so `--out` inside SKILL_ROOT (e.g. ./dist) never
+// trips fs.cpSync's "cannot copy to a subdirectory of self" guard.
+const staging = fs.mkdtempSync(path.join(require("os").tmpdir(), "tmt-pack-"));
+const stagingTarget = path.join(staging, path.basename(target));
+fs.cpSync(SKILL_ROOT, stagingTarget, { recursive: true, filter });
+fs.cpSync(stagingTarget, target, { recursive: true });
+fs.rmSync(staging, { recursive: true, force: true });
 
 // --- verify the copy, not the source -----------------------------------------
 const copiedMd = fs.readFileSync(path.join(target, "SKILL.md"), "utf8");

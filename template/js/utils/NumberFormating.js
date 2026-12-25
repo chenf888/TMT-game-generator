@@ -14,7 +14,11 @@ function exponentialFormat(num, precision, mantissa = true) {
 
 function commaFormat(num, precision) {
     if (num === null || num === undefined) return "NaN"
+    num = new Decimal(num)
     if (num.mag < 0.001) return (0).toFixed(precision)
+    // break_eternity switches to internal layer 1 at 9e15; toStringWithDecimalPlaces
+    // then returns "m e e" and grouping it corrupts the value (1e16 -> "1e20").
+    if (num.gte("9e15")) return exponentialFormat(num, precision)
     let init = num.toStringWithDecimalPlaces(precision)
     let portions = init.split(".")
     portions[0] = portions[0].replace(/(\d)(?=(\d\d\d)+(?!\d))/g, "$1,")

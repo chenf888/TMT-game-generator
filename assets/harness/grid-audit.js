@@ -54,10 +54,11 @@
 
     // does this layer's rendered page (tabFormat or the active microtab's content) mention
     // the slot at all? JSON.stringify drops functions but keeps the slot-name strings.
-    function pageHasSlot(L, tab, slot) {
+    function pageHasSlot(L, fam, tab, slot) {
         let content;
-        const mt = layers[L].microtabs && layers[L].microtabs.stuff;
+        const mt = fam && layers[L].microtabs && layers[L].microtabs[fam];
         if (tab && mt && mt[tab] && mt[tab].content) content = mt[tab].content;
+        else if (tab && layers[L].tabFormat && !Array.isArray(layers[L].tabFormat) && layers[L].tabFormat[tab]) content = layers[L].tabFormat[tab].content;
         else if (Array.isArray(layers[L].tabFormat)) content = layers[L].tabFormat;
         else return false;
         try { return JSON.stringify(content).indexOf('"' + slot + '"') >= 0; } catch (e) { return false; }
@@ -79,27 +80,34 @@
     for (const L of layerIds) {
         // a locked layer renders no page at all — zero boxes there is not a defect
         if (player[L] && player[L].unlocked === false) continue;
-        showTab(L);
+        if (layers[L].leftTab) showNavTab(L); else showTab(L);
         await settle(L);
-        const mt = layers[L].microtabs ? layers[L].microtabs.stuff : null;
-        const names = mt ? Object.keys(mt) : [null];
-        for (const name of names) {
-            if (name) {
-                player.subtabs[L] = player.subtabs[L] || {};
-                player.subtabs[L].stuff = name;
+        const views = [];
+        if (layers[L].microtabs) {
+            for (const fam of Object.keys(layers[L].microtabs)) {
+                for (const sub of Object.keys(layers[L].microtabs[fam])) views.push({ fam, sub, label: fam + ":" + sub });
             }
+        } else if (layers[L].tabFormat && !Array.isArray(layers[L].tabFormat)) {
+            for (const key of Object.keys(layers[L].tabFormat)) views.push({ fam: null, sub: key, label: key });
+        } else views.push({ fam: null, sub: null, label: "main" });
+        for (const v of views) {
+            if (v.sub) {
+                player.subtabs[L] = player.subtabs[L] || {};
+                player.subtabs[L][v.fam || "mainTabs"] = v.sub;
+            }
+            updateTabFormats();
             await settle(L);
-            const row = { layer: L, tab: name || "main" };
+            const row = { layer: L, tab: v.label };
             for (const s of SLOTS) row[s.slot] = s.count(L);
             rows.push(row);
             for (const s of SLOTS) {
                 if (!layers[L][s.slot]) continue;
-                if (!pageHasSlot(L, name, s.slot)) continue;
+                if (!pageHasSlot(L, v.fam, v.sub, s.slot)) continue;
                 if (!hasUngated(L, s.slot)) continue; // fully gated — zero boxes is legal
                 if (row[s.slot] === 0) {
                     findings.push({
                         kind: "empty-grid",
-                        detail: `${L} / ${name || "main"}: the ${s.slot} slot is on the page, the layer defines it, and at least one entry has no unlocked() gate — yet zero ${s.label} boxes rendered. The slot is malformed (ids where row numbers belong?) or every id is unreachable.`,
+                        detail: `${L} / ${v.label}: the ${s.slot} slot is on the page, the layer defines it, and at least one entry has no unlocked() gate — yet zero ${s.label} boxes rendered. The slot is malformed (ids where row numbers belong?) or every id is unreachable.`,
                     });
                 }
             }

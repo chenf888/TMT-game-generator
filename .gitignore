@@ -1,5 +1,7 @@
 # smoke-test scratch output (run_tests.js scaffolds here)
 tests/.tmp-scaffold/
+tests/.tmp-factory/
+dist/
 
 # OS junk
 Thumbs.db

@@ -1,4 +1,4 @@
-# 16 — Engine known defects (TMT v2.7) and their patch status
+# Engine Known Defects (TMT v2.7) and Patch Status
 
 Every entry below was found by shipping a real game, and every one of them is **invisible to
 static checks, the load-time harness and the pacing simulator** unless a rule was written for it
@@ -14,7 +14,7 @@ Two layers of defence:
 
 | # | Defect | Symptom the player sees | Template status | Guard |
 |---|---|---|---|---|
-| 1 | break_eternity switches to **layer 1 at 9e15** (mag = log10); stock `commaFormat()` writes layer-1 values as `mantissa + "e" + exponent` and then groups that string | `formatWhole(1e16)` → **"1e20"** — a wrong number, not just a wrong style. Full-digit patches that delegate the whole ≥1e9 range to `commaFormat` break here | n/a (game-side display policy) | `dom-audit.js` e-notation check; `N-TEXTSCI` for prose |
+| 1 | break_eternity switches to **layer 1 at 9e15** (mag = log10); stock `commaFormat()` writes layer-1 values as `mantissa + "e" + exponent` and then groups that string | `formatWhole(1e16)` → **"1e20"** — a wrong number, not just a wrong style | **fixed** in bundled template (`commaFormat` falls back to `exponentialFormat` ≥9e15) | `dom-audit.js` corrupted-exponent check |
 | 2 | The autobuyer passes **STRING ids** while a click passes numbers; `buyUpg()` matches with `includes(id)` | Once `autoUpgrade` turns on, every click-bought upgrade is bought and **charged again**; upgrade arrays hold `11` and `"11"`; "own N upgrades" achievements overcount | **fixed** — `buyUpg()` uses `hasUpgrade(layer, id)` | `N-AUTOBUYGUARD` |
 | 3 | `buyMaxBuyable()` has **no caller** in stock v2.7 — the click handler only runs `buy()` | `buyMax()` is dead code; the Formula panel advertises "Buy Max" and nothing happens | **fixed** — `buyBuyable()` routes a modifier click; `buyMaxPressed()` reads the click event's own modifiers | `N-BUYMAXDEAD` |
 | 4 | The info tab prints `hotkeys[key].description` from the **raw definition object** | `desc()` → blank Hotkeys list; a plain `description()` method → its source code on screen | **fixed** — `hotkeyDesc()` accepts literal / method / getter | `N-HOTKEYDESC` |
@@ -50,8 +50,7 @@ When a new build finds an engine-level defect that no rule caught:
 1. Add a row here with the symptom, the patch status, and the guard.
 2. If it is expressible in source, add a rule to `scripts/static_checks.js` (header catalogue
    first, then the rule block) and a fixture injection in `tests/fixture-bad`.
-3. If it only exists on screen, add a check to `assets/harness/dom-audit.js` and a Stage 6.5
-   checklist line in `references/design/14 §5`.
+3. If it only exists on screen, add a check to `assets/harness/dom-audit.js` and document it in `references/design/verification.md`.
 4. Patch the bundled template when the fix is engine-level, and assert it in `tests/run_tests.js`
    (see test 3b, the template boot regression) so a future template refresh cannot silently
    revert it.

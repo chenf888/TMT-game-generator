@@ -28,12 +28,10 @@
 
     const bodyText = document.body ? (document.body.innerText || "") : "";
 
-    // 1. Scientific notation in player-visible text. The standing display rule is full digits
-    //    with thousands separators ("1,000,000,000"); the engine's stock format() prints
-    //    "1.00e9" from 1e9 up, so any e-notation here is a display patch that did not cover a
-    //    range (break_eternity's layer 1 starts at 9e15 — see engine-known-defects.md #1).
-    const sci = bodyText.match(/\b\d+(?:\.\d+)?e[+-]?\d+\b/g);
-    if (sci) add("scientific-notation", [...new Set(sci)].slice(0, 8).join(", "));
+    // 1. Corrupted scientific notation: digits with commas INSIDE the exponent
+    //    ("1e20" for 1e16, or "1e,200") — a real wrong value, unlike normal 1.25e12.
+    const sci = bodyText.match(/\d+(?:\.\d+)?e\d,\d+/g);
+    if (sci) add("corrupted-exponent", [...new Set(sci)].slice(0, 8).join(", "));
 
     // 2. Bad tokens: an undefined/NaN/Infinity amount, or an object that never got formatted.
     for (const token of ["undefined", "NaN", "Infinity", "[object Object]"]) {

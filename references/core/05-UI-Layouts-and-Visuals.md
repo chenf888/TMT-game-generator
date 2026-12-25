@@ -61,7 +61,7 @@ tabFormat: [
 
 **Sub-components** (for fine-grained control, e.g. splitting features across subtabs): `upgrade`, `milestone`, `challenge`, `buyable`, `clickable`, `achievement`, `gridable` (arg = id) · `respec-button`, `master-button` · `sell-one`, `sell-all` (arg = buyable id).
 
-Custom components can be added in `js/components.js` (engine file — only if you must).
+Custom Vue components can be added in `js/components.js` (and registered in its component table) when your game needs bespoke interactive UI beyond the built-ins.
 
 ## 2. Subtabs and microtabs
 
